@@ -719,7 +719,13 @@ package final class HerdrCoreConsoleProjection: ConsoleHostProjection {
             checkouts: checkouts, home: home, doneTerminals: doneTerminals)
         let builder = ConsolePaneRowBuilder(host: host, inventory: organization.snapshot)
         // Every value comes from the rebuilt records: nothing is carried over.
-        let agents = builder.agentRows(liveChange: { _ in nil })
+        var agents = builder.agentRows(liveChange: { _ in nil })
+        for record in records where agents[record.address] != nil {
+            let parentAgentID = record.parent.flatMap { agents[$0]?.id }
+            agents[record.address]?.purrness = PurrnessState(labels: record.labels)
+            agents[record.address]?.operatorState = OperatorState(labels: record.labels, parent: record.parent)
+            agents[record.address]?.parentAgentID = parentAgentID
+        }
         var rows = builder.terminalRows(agents: agents, liveChange: { _ in nil })
         for record in records where rows[record.address] != nil {
             rows[record.address]?.isRestarting = record.isRestarting

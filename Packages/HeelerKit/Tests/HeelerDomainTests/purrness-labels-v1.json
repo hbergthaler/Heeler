@@ -1,5 +1,5 @@
 {
-  "description": "What purrness and the operator package write as labels on a herdr-core Terminal, for HeelerDomain's PurrnessState and OperatorState. Mirrors purrness pi/lib/herdr-state.ts and pi/extensions/handoff/index.ts (~/Developer/purrness) and the operator's lib/labels.ts (dotfiles pi/agent/local-packages/operator). A case's record is a core Terminal record; in expected, an absent key means not set (planReady false). Values over 80 characters (code points) and unknown values read as not set.",
+  "description": "What purrness and the operator package write as labels on a herdr-core Terminal, for HeelerCore's PurrnessState and OperatorState. Mirrors purrness pi/lib/herdr-state.ts and pi/extensions/handoff/index.ts (~/Developer/purrness) and the operator's lib/labels.ts (dotfiles pi/agent/local-packages/operator). A case's record is a core Terminal record; in expected, an absent key means not set (planReady false). Values over 80 characters (code points) and unknown values read as not set.",
   "cases": [
     {
       "name": "no labels and no parent set nothing",
