@@ -1,0 +1,811 @@
+{
+  "description": "What purrness and the operator package write as labels on a herdr-core Terminal, for HeelerDomain's PurrnessState and OperatorState. Mirrors purrness pi/lib/herdr-state.ts and pi/extensions/handoff/index.ts (~/Developer/purrness) and the operator's lib/labels.ts (dotfiles pi/agent/local-packages/operator). A case's record is a core Terminal record; in expected, an absent key means not set (planReady false). Values over 80 characters (code points) and unknown values read as not set.",
+  "cases": [
+    {
+      "name": "no labels and no parent set nothing",
+      "source": "extensions/README.md \"Herdr app state labels\" (purrness)",
+      "record": {
+        "address": "t1"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode scope",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t2",
+        "labels": {
+          "purrness.mode": "scope"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "mode": "scope"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode standard",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t3",
+        "labels": {
+          "purrness.mode": "standard"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "mode": "standard"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode autocommit",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t4",
+        "labels": {
+          "purrness.mode": "autocommit"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "mode": "autocommit"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "workflow is kept as text",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t5",
+        "labels": {
+          "purrness.workflow": "execute-tasks 2/7"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "execute-tasks 2/7"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "blocked is kept as text",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t6",
+        "labels": {
+          "purrness.blocked": "plan approval"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "blocked": "plan approval"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 3",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t7",
+        "labels": {
+          "purrness.workers": "3"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "workers": 3
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "context 62%",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t8",
+        "labels": {
+          "purrness.context": "62%"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "contextPercent": 62
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "plan ready",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t9",
+        "labels": {
+          "purrness.plan": "ready"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "planReady": true
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away moving with a machine",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t10",
+        "labels": {
+          "purrness.away": "moving:spark"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "moving",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away away with a machine",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t11",
+        "labels": {
+          "purrness.away": "away:spark"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "away",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away waiting with a machine",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t12",
+        "labels": {
+          "purrness.away": "waiting:spark"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "waiting",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away error with a machine",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t13",
+        "labels": {
+          "purrness.away": "error:spark"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "error",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away machine may hold a colon",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t14",
+        "labels": {
+          "purrness.away": "away:host:22"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "away",
+            "machine": "host:22"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "handoff without origin",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t15",
+        "labels": {
+          "purrness.handoff": "019a-session"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "handoff": "019a-session"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "handoff with origin",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t16",
+        "labels": {
+          "purrness.handoff": "019a-session",
+          "purrness.handoff.origin": "t42"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "handoff": "019a-session",
+          "handoffOrigin": "t42"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "level exec",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t17",
+        "labels": {
+          "operator.level": "exec"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "exec"
+        }
+      }
+    },
+    {
+      "name": "level auto-exec",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t18",
+        "labels": {
+          "operator.level": "auto-exec"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "auto-exec"
+        }
+      }
+    },
+    {
+      "name": "task is kept as text",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t19",
+        "labels": {
+          "operator.task": "Review the plan"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "task": "Review the plan"
+        }
+      }
+    },
+    {
+      "name": "parent is carried",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t20",
+        "parent": "t7"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "parent": "t7"
+        }
+      }
+    },
+    {
+      "name": "every label at once",
+      "source": "extensions/README.md \"Herdr app state labels\" (purrness)",
+      "record": {
+        "address": "t21",
+        "labels": {
+          "purrness.mode": "autocommit",
+          "purrness.workflow": "review-pr",
+          "purrness.blocked": "approval",
+          "purrness.workers": "2",
+          "purrness.context": "100%",
+          "purrness.plan": "ready",
+          "purrness.away": "waiting:mac",
+          "purrness.handoff": "s1",
+          "purrness.handoff.origin": "t3",
+          "operator.level": "exec",
+          "operator.task": "Fix tests"
+        },
+        "parent": "t9"
+      },
+      "expected": {
+        "purrness": {
+          "mode": "autocommit",
+          "workflow": "review-pr",
+          "blocked": "approval",
+          "workers": 2,
+          "contextPercent": 100,
+          "planReady": true,
+          "away": {
+            "state": "waiting",
+            "machine": "mac"
+          },
+          "handoff": "s1",
+          "handoffOrigin": "t3"
+        },
+        "operator": {
+          "level": "exec",
+          "task": "Fix tests",
+          "parent": "t9"
+        }
+      }
+    },
+    {
+      "name": "mode Scope is unknown",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t22",
+        "labels": {
+          "purrness.mode": "Scope"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode plan is unknown",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t23",
+        "labels": {
+          "purrness.mode": "plan"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 0 is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t24",
+        "labels": {
+          "purrness.workers": "0"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers -1 is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t25",
+        "labels": {
+          "purrness.workers": "-1"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers three is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t26",
+        "labels": {
+          "purrness.workers": "three"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 2.5 is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t27",
+        "labels": {
+          "purrness.workers": "2.5"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context 62 is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t28",
+        "labels": {
+          "purrness.context": "62"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context abc% is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t29",
+        "labels": {
+          "purrness.context": "abc%"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context % is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t30",
+        "labels": {
+          "purrness.context": "%"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "plan Ready is not ready",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t31",
+        "labels": {
+          "purrness.plan": "Ready"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "plan true is not ready",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t32",
+        "labels": {
+          "purrness.plan": "true"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "away away without a colon is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t33",
+        "labels": {
+          "purrness.away": "away"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "away :spark without a state is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t34",
+        "labels": {
+          "purrness.away": ":spark"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "away gone:spark with an unknown state is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t35",
+        "labels": {
+          "purrness.away": "gone:spark"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "away away: without a machine is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t36",
+        "labels": {
+          "purrness.away": "away:"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "level read is not set",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t37",
+        "labels": {
+          "operator.level": "read"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "level off is not set",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t38",
+        "labels": {
+          "operator.level": "off"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "level EXEC is not set",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t39",
+        "labels": {
+          "operator.level": "EXEC"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.workflow of 81 characters is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t40",
+        "labels": {
+          "purrness.workflow": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.workflow of exactly 80 characters is kept",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t41",
+        "labels": {
+          "purrness.workflow": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.blocked of 81 characters is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t42",
+        "labels": {
+          "purrness.blocked": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.blocked of exactly 80 characters is kept",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t43",
+        "labels": {
+          "purrness.blocked": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "blocked": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator.task of 81 characters is not set",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t44",
+        "labels": {
+          "operator.task": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator.task of exactly 80 characters is kept",
+      "source": "lib/labels.ts (dotfiles pi/agent/local-packages/operator)",
+      "record": {
+        "address": "t45",
+        "labels": {
+          "operator.task": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "task": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      }
+    },
+    {
+      "name": "purrness.handoff of 81 characters is not set",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t46",
+        "labels": {
+          "purrness.handoff": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.handoff of exactly 80 characters is kept",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t47",
+        "labels": {
+          "purrness.handoff": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "handoff": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.handoff.origin of 81 characters is not set",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t48",
+        "labels": {
+          "purrness.handoff.origin": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.handoff.origin of exactly 80 characters is kept",
+      "source": "pi/extensions/handoff/index.ts (purrness)",
+      "record": {
+        "address": "t49",
+        "labels": {
+          "purrness.handoff.origin": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "expected": {
+        "purrness": {
+          "handoffOrigin": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "an empty value is not set",
+      "source": "pi/lib/herdr-state.ts (purrness)",
+      "record": {
+        "address": "t50",
+        "labels": {
+          "purrness.workflow": "",
+          "operator.task": ""
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "labels Heeler does not read change nothing",
+      "source": "extensions/README.md \"Herdr app state labels\" (purrness)",
+      "record": {
+        "address": "t51",
+        "labels": {
+          "purrness.plan-title": "Ship it",
+          "operator.by": "t1",
+          "purrness.handoff.status": "home:3",
+          "herdr.space": "abc"
+        }
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    }
+  ]
+}

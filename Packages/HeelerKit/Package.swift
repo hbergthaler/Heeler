@@ -164,6 +164,7 @@ let package = Package(
                 "HeelerTransportTestSupport",
                 "HeelerDomainTestSupport",
             ],
+            exclude: ["purrness-labels-v1.json"],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ]
