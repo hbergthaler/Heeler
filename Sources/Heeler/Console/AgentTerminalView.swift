@@ -851,6 +851,12 @@ struct AgentTerminalView: View {
         }
     }
 
+    private var headerState: AgentDetailHeaderState? {
+        AgentDetailHeaderState(
+            agent: agent,
+            parent: agent.parentAgentID.flatMap { id in console.agents.first { $0.id == id } })
+    }
+
     private var agentSwitcher: TerminalAgentSwitcher {
         TerminalAgentSwitcher(
             items: TerminalAgentSwitcherItem.items(
@@ -1359,6 +1365,7 @@ struct AgentTerminalView: View {
                     status: agent.agent.status,
                     hostTelemetry: hostTelemetry,
                     changes: statusChanges,
+                    state: headerState,
                     chromeColorScheme: terminal.themes.selection(for: themeAppearance)
                         .chromeColorScheme(for: themeAppearance),
                     isKeyboardUp: directSwitcherKeyboardIsUp,
@@ -1401,6 +1408,7 @@ struct AgentTerminalView: View {
             status: agent.agent.status,
             hostTelemetry: hostTelemetry,
             changes: statusChanges,
+            headerState: { headerState },
             chromeColorScheme: terminal.themes.selection(for: themeAppearance)
                 .chromeColorScheme(for: themeAppearance),
             switcher: agentSwitcher,

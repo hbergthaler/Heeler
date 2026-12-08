@@ -51390,6 +51390,9 @@
         }
       }
     },
+    "Plan Ready" : {
+      "comment" : "Agent status in Agent detail while a purrness plan waits for approval."
+    },
     "Plan Ready (%lld)" : {
       "comment" : "Status filter choice with its Agent count."
     },
@@ -63367,6 +63370,9 @@
     },
     "Started Tmux on socket \"%@\" with the environment of your own terminal." : {},
     "Started Tmux with the environment of your own terminal." : {},
+    "Started by %@" : {
+      "comment" : "Accessibility label of the link to the Agent that started this one. Argument: that Agent's name."
+    },
     "Started session \"%@\" with the environment of your own terminal." : {
       "localizations" : {
         "ja" : {
@@ -86211,6 +86217,9 @@
           }
         }
       }
+    },
+    "ctx %lld%%" : {
+      "comment" : "A purrness session's context use in Agent detail."
     },
     "done" : {
       "comment" : "A Background Work state in a spoken list",

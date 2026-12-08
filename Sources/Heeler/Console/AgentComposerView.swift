@@ -245,6 +245,7 @@ struct AgentComposerView: View {
     /// The conversation's model and permission mode for the status row.
     var session: AgentSessionSettings? = nil
     var sessionControls: AgentSessionControls? = nil
+    var headerState: (@MainActor () -> AgentDetailHeaderState?)? = nil
     /// The terminal theme's luminance, not the system appearance. The status
     /// row sits directly on the themed terminal surface, so hierarchical
     /// styles and the status inks must resolve against that background — a
@@ -475,6 +476,8 @@ struct AgentComposerView: View {
                 changes: changes,
                 session: session,
                 sessionControls: sessionControls,
+                headerState: headerState,
+                openAgent: openAgent,
                 chromeColorScheme: chromeColorScheme)
         } else {
             AgentDetailStatusChrome(
@@ -483,8 +486,17 @@ struct AgentComposerView: View {
                 changes: changes,
                 session: session,
                 sessionControls: sessionControls,
+                state: headerState?(),
+                openAgent: openAgent,
                 chromeColorScheme: chromeColorScheme)
         }
+    }
+
+    private func openAgent(_ id: ConsoleAgent.ID) {
+        if isInputFocused {
+            keyboardHandoff.arm(for: id)
+        }
+        switcher.onSelect(id)
     }
 
     /// Pull down to hide the keyboard. It sits in the card's top inset, so
@@ -1147,6 +1159,8 @@ private struct ComposerStatusChromeSlot: View {
     let changes: AgentDetailChanges?
     let session: AgentSessionSettings?
     let sessionControls: AgentSessionControls?
+    let headerState: (@MainActor () -> AgentDetailHeaderState?)?
+    let openAgent: @MainActor (ConsoleAgent.ID) -> Void
     let chromeColorScheme: ColorScheme
 
     var body: some View {
@@ -1156,6 +1170,8 @@ private struct ComposerStatusChromeSlot: View {
             changes: changes,
             session: session,
             sessionControls: sessionControls,
+            state: headerState?(),
+            openAgent: openAgent,
             chromeColorScheme: chromeColorScheme)
     }
 }

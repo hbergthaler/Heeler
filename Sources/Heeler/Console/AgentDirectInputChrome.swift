@@ -10,6 +10,7 @@ struct AgentDirectInputChromeContext {
         let status: AgentStatus
         let hostTelemetry: HostTelemetryPresentation?
         let changes: AgentDetailChanges?
+        var state: AgentDetailHeaderState? = nil
         let chromeColorScheme: ColorScheme
         /// Ghostty first-responder / tools intent for the switcher toggle glyph.
         let isKeyboardUp: Bool
@@ -61,6 +62,8 @@ struct AgentDirectInputChrome: View {
                     status: presentation.status,
                     hostTelemetry: presentation.hostTelemetry,
                     changes: presentation.changes,
+                    state: presentation.state,
+                    openAgent: interactions.switcher.onSelect,
                     chromeColorScheme: presentation.chromeColorScheme)
 
                 // Immediately above the Agent list/switcher strip. Keyboard

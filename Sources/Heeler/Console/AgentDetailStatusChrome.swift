@@ -12,13 +12,18 @@ struct AgentDetailStatusChrome: View {
     /// The conversation's permission mode, from Chat's transcript.
     var session: AgentSessionSettings? = nil
     var sessionControls: AgentSessionControls? = nil
+    var state: AgentDetailHeaderState? = nil
+    var openAgent: (@MainActor (ConsoleAgent.ID) -> Void)? = nil
     let chromeColorScheme: ColorScheme
     @Environment(\.showAgentStatusExplanation) private var showStatusExplanation
 
     private var largeContentSummary: String {
         var parts: [String] = []
-        if let title = status.displayTitle {
+        if state?.isPlanReady == true {
+            parts.append(String(localized: "Plan Ready"))
+        } else if let title = status.displayTitle {
             parts.append(title)
+            if let waitsFor = state?.waitsFor { parts.append(waitsFor) }
         } else if showStatusExplanation != nil {
             parts.append(String(localized: "Unknown"))
         }
@@ -47,49 +52,63 @@ struct AgentDetailStatusChrome: View {
         let showsSession = session?.notablePermissionMode != nil
             || (session != nil && sessionControls?.setPermissionMode != nil)
         let summary = largeContentSummary
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if let title = status.displayTitle {
-                statusLabel(title)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .layoutPriority(2)
-                if showsGit || showsSession { StatusLineDivider() }
-            } else if let showStatusExplanation {
-                unknownStatusButton(showStatusExplanation)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .layoutPriority(2)
-                if showsGit || showsSession { StatusLineDivider() }
-            } else {
-                Text(verbatim: "\u{200B}")
-                    .font(.caption2.weight(.medium))
-                    .accessibilityHidden(true)
-            }
-            if let session, showsSession {
-                AgentPermissionModeLabel(settings: session, controls: sessionControls)
-                    .layoutPriority(1)
-                if showsGit { StatusLineDivider() }
+        VStack(alignment: .leading, spacing: 4) {
+            if let state, state.hasLine {
+                stateLine(state)
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                if let store {
-                    TideGitPrompt(store: store)
+                if state?.isPlanReady == true {
+                    let planReady = String(localized: "Plan Ready")
+                    StatePill(text: planReady, tone: .accent)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(2)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Agent status")
+                        .accessibilityValue(planReady)
+                    if showsGit || showsSession { StatusLineDivider() }
+                } else if let title = status.displayTitle {
+                    statusLabel(title, detail: state?.waitsFor)
+                        .lineLimit(1)
+                        .layoutPriority(2)
+                    if showsGit || showsSession { StatusLineDivider() }
+                } else if let showStatusExplanation {
+                    unknownStatusButton(showStatusExplanation)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(2)
+                    if showsGit || showsSession { StatusLineDivider() }
+                } else {
+                    Text(verbatim: "\u{200B}")
+                        .font(.caption2.weight(.medium))
+                        .accessibilityHidden(true)
+                }
+                if let session, showsSession {
+                    AgentPermissionModeLabel(settings: session, controls: sessionControls)
+                        .layoutPriority(1)
+                    if showsGit { StatusLineDivider() }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if let store {
+                        TideGitPrompt(store: store)
+                            .modifier(OpensChanges(open: open))
+                            .layoutPriority(-1)
+                    }
+                    Spacer(minLength: 8)
+                    if let store {
+                        ChangesRowTotals(
+                            store: store, font: .caption2,
+                            identifier: "agent-status-changes")
                         .modifier(OpensChanges(open: open))
-                        .layoutPriority(-1)
+                    }
                 }
-                Spacer(minLength: 8)
-                if let store {
-                    ChangesRowTotals(
-                        store: store, font: .caption2,
-                        identifier: "agent-status-changes")
-                    .modifier(OpensChanges(open: open))
+                if let hostTelemetry {
+                    if showsTotals { StatusLineDivider() }
+                    hostTelemetryLabel(hostTelemetry)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(1)
                 }
-            }
-            if let hostTelemetry {
-                if showsTotals { StatusLineDivider() }
-                hostTelemetryLabel(hostTelemetry)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .layoutPriority(1)
             }
         }
         .dynamicTypeSize(.xSmall ... .xxLarge)
@@ -103,24 +122,79 @@ struct AgentDetailStatusChrome: View {
         }
     }
 
-    private func statusLabel(_ title: String) -> some View {
+    private func statusLabel(_ title: String, detail: String?) -> some View {
         HStack(spacing: 4) {
-            if status == .working {
-                SolvingOrbView(size: 10)
-                    .accessibilityHidden(true)
-            } else {
-                Circle()
-                    .fill(Color(status.inkUIColor))
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                if status == .working {
+                    SolvingOrbView(size: 10)
+                        .accessibilityHidden(true)
+                } else {
+                    Circle()
+                        .fill(Color(status.inkUIColor))
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
             }
-            Text(title)
+            .fixedSize()
+            if let detail {
+                Text(verbatim: "· \(detail)")
+                    .truncationMode(.tail)
+            }
         }
         .font(.caption2.weight(.medium))
         .foregroundStyle(Color(status.inkUIColor))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Agent status")
-        .accessibilityValue(title)
+        .accessibilityValue([title, detail].compactMap(\.self).joinedAsPhrases())
+    }
+
+    private func stateLine(_ state: AgentDetailHeaderState) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let parent = state.parent {
+                Button {
+                    openAgent?(parent.id)
+                } label: {
+                    Text(verbatim: "↳ \(parent.name)")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(1)
+                .accessibilityLabel("Started by \(parent.name)")
+            }
+            if let workflow = state.workflow {
+                Text(verbatim: workflow)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            if let workers = state.workers {
+                Text(workers)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
+            if let context = state.context {
+                Text(context)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
+            if let mode = state.mode {
+                StatePill(text: mode.text, tone: mode.tone)
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
+            if let level = state.operatorLevel {
+                StatePill(text: level.text, tone: level.tone)
+                    .fixedSize()
+                    .layoutPriority(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption2)
     }
 
     /// Reads as the status line's status, with room around it for a finger.
@@ -160,6 +234,28 @@ struct AgentDetailStatusChrome: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(telemetry.accessibilityLabel)
             .accessibilityValue(telemetry.accessibilityValue)
+    }
+}
+
+private struct StatePill: View {
+    let text: String
+    let tone: AgentDetailHeaderState.Tone
+
+    private var color: Color {
+        switch tone {
+        case .accent: Color.accentColor
+        case .blue: Color(uiColor: .systemBlue)
+        case .yellow: Color(uiColor: AgentStatusPalette.yellowInk)
+        case .green: Color(uiColor: AgentStatusPalette.greenInk)
+        }
+    }
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 5)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
     }
 }
 

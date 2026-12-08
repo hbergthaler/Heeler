@@ -63,6 +63,10 @@ The [Rex workflow map](rex-daily-workflows.md) follows the normal controls throu
   [ConsoleAgentRowLines](../../Sources/Heeler/Console/ConsoleAgentRowLines.swift)
   gives a herdr-core Agent's two lines, taken in `AgentCardPresentation`; coverage in
   [ConsoleAgentRowLinesTests](../../Tests/HeelerTests/ConsoleAgentRowLinesTests.swift).
+  [AgentDetailHeaderState](../../Sources/Heeler/Console/AgentDetailHeaderState.swift)
+  gives a herdr-core Agent's purrness and operator state in Agent detail, drawn by
+  `AgentDetailStatusChrome`; coverage in
+  [AgentDetailHeaderStateTests](../../Tests/HeelerTests/AgentDetailHeaderStateTests.swift).
   [AgentKindMark](../../Sources/Heeler/Console/AgentKindMark.swift) maps kinds to
   `AgentMarks.xcassets`, and its `AgentStatusAvatar` is the Status Ring that
   leads each `AgentCardView`. Coverage: [AgentKindMarkTests](../../Tests/HeelerTests/AgentKindMarkTests.swift).

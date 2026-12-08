@@ -1433,6 +1433,7 @@ struct AgentChatSurfaceView: View {
             changes: AgentDetailChanges(rows: console.rowChanges, agent: agent, open: showChanges),
             session: sessionSettings,
             sessionControls: sessionControls,
+            headerState: { headerState },
             chromeColorScheme: chromeColorScheme,
             switcher: TerminalAgentSwitcher(
                 items: [],
@@ -2320,6 +2321,12 @@ struct AgentChatSurfaceView: View {
     /// stands next to its list, the list otherwise.
     private func backToConsole() {
         if let revealDetailSidebar { revealDetailSidebar() } else { dismiss() }
+    }
+
+    private var headerState: AgentDetailHeaderState? {
+        AgentDetailHeaderState(
+            agent: agent,
+            parent: agent.parentAgentID.flatMap { id in console.agents.first { $0.id == id } })
     }
 
     private var agentSwitcher: TerminalAgentSwitcher {
