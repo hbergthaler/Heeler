@@ -108,9 +108,10 @@ struct ConsoleDriftLocalizationTests {
 
     /// The filter saves its raw values; what it shows is worded per choice.
     @Test func statusFilterChoicesKeepTheirTokensAndWordTheirTitles() {
-        #expect(ConsoleAgentStatusFilter.allCases.map(\.rawValue) == ["blocked", "working", "done", "idle"])
+        #expect(ConsoleAgentStatusFilter.allCases.map(\.rawValue) == ["blocked", "working", "planReady", "done", "idle"])
         #expect(ConsoleAgentStatusFilter.blocked.title(count: 2) == "Blocked (2)")
         #expect(ConsoleAgentStatusFilter.working.title(count: 0) == "Working (0)")
+        #expect(ConsoleAgentStatusFilter.planReady.title(count: 1) == "Plan Ready (1)")
         #expect(ConsoleAgentStatusFilter.done.title(count: 1) == "Done (1)")
         #expect(ConsoleAgentStatusFilter.idle.title(count: 3) == "Idle (3)")
     }

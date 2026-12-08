@@ -49,8 +49,8 @@ struct SidebarConsoleIntegrationTests {
     }
 
     /// A Rex Agent takes its place in the same order as the other kinds':
-    /// Blocked, Done (a finished turn this device has not looked at), Working,
-    /// Idle, then Unknown, as `RexAgentRule` and `RexTurnState` read each
+    /// Blocked, Working, then Done (a finished turn this device has not looked
+    /// at) and Idle together, then Unknown, as `RexAgentRule` and `RexTurnState` read each
     /// terminal, whatever order Rex lists them in. The flat list, the Host
     /// filter, By Host and By Workspace agree, for a Host whose one Server is
     /// Rex and for one with a Herdr TUI Server on beside it, and a Pin on a
@@ -151,27 +151,27 @@ struct SidebarConsoleIntegrationTests {
 
         // Status first; a Host's name, then the catalog's Server order, for equals.
         let ordered = [
-            "rex-blocked", "lab-done", "tui-done", "rex-done", "lab-working", "tui-working", "rex-working",
-            "tui-idle", "rex-idle", "rex-unknown",
+            "rex-blocked", "lab-working", "tui-working", "rex-working", "lab-done", "tui-done", "tui-idle",
+            "rex-idle", "rex-done", "rex-unknown",
         ]
         #expect(store.agents.map(name) == ordered)
         #expect(store.chatDisplayAgents.map(name) == ordered)
         let m3 = Set([m3TUI.id, m3Rex.id])
         let m3Ordered = ordered.filter { !$0.hasPrefix("lab-") }
         #expect(store.chatDisplayAgents.filter { m3.contains($0.hostID) }.map(name) == m3Ordered)
-        #expect(store.chatDisplayAgents.filter { $0.hostID == lab.id }.map(name) == ["lab-done", "lab-working"])
+        #expect(store.chatDisplayAgents.filter { $0.hostID == lab.id }.map(name) == ["lab-working", "lab-done"])
 
         let presentation = ConsoleListPresentationStore(defaults: defaults)
         let byHost = presentation.sections(hosts: records, console: store)
         #expect(byHost.map(\.hostName) == ["m3", "lab"])
-        #expect(byHost.map { $0.agents.map(name) } == [m3Ordered, ["lab-done", "lab-working"]])
+        #expect(byHost.map { $0.agents.map(name) } == [m3Ordered, ["lab-working", "lab-done"]])
         // A Workspace follows its first Agent in that order, across the Host's Servers.
         let cards = presentation.workspaceSections(hosts: records, console: store)
-        #expect(cards.map(\.title) == ["studio", "web", "api", "bench"])
+        #expect(cards.map(\.title) == ["studio", "api", "web", "bench"])
         #expect(cards.map(\.hostName) == ["m3", "m3", "m3", "lab"])
         #expect(cards.map { $0.agents.map(name) } == [
-            ["rex-blocked", "rex-done", "rex-working", "rex-idle", "rex-unknown"], ["tui-done"],
-            ["tui-working", "tui-idle"], ["lab-done", "lab-working"],
+            ["rex-blocked", "rex-working", "rex-idle", "rex-done", "rex-unknown"], ["tui-working", "tui-idle"],
+            ["tui-done"], ["lab-working", "lab-done"],
         ])
 
         let unknown = try #require(store.agents.first { name($0) == "rex-unknown" })

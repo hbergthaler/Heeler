@@ -299,7 +299,7 @@ extension AgentStatus {
         }
     }
 
-    /// Console sort bucket: Blocked/Error > Done > Working > Idle. The order
+    /// Live Activity sort bucket: Blocked/Error > Done > Working > Idle. The order
     /// tracks how much attention each status asks for: Blocked needs an
     /// answer, Error reports a failure, Done has a result to read,
     /// Working needs nothing, Idle least of all. Unknown and any status this
@@ -318,8 +318,8 @@ extension AgentStatus {
 }
 
 extension [ConsoleAgent] {
-    /// Pins always lead by recency. Remaining Agents sort by status priority
-    /// across every Server Kind, then by Host, catalog Server order, and each
+    /// Pins always lead by recency. Remaining Agents sort by list status
+    /// priority across every Server Kind, then by Host, catalog Server order, and each
     /// Server's listed snapshot order so equal-status rows stay stable.
     func consoleSorted(
         serverOrder: [Host.ID: Int] = [:],
@@ -338,8 +338,8 @@ extension [ConsoleAgent] {
             case (nil, nil):
                 break
             }
-            let lhsBucket = lhs.agent.status.consoleSortBucket
-            let rhsBucket = rhs.agent.status.consoleSortBucket
+            let lhsBucket = ConsoleAgentStatusFilter(lhs)?.sortRank ?? 4
+            let rhsBucket = ConsoleAgentStatusFilter(rhs)?.sortRank ?? 4
             if lhsBucket != rhsBucket { return lhsBucket < rhsBucket }
             if lhs.hostName != rhs.hostName { return lhs.hostName < rhs.hostName }
             if lhs.hostID != rhs.hostID {

@@ -325,10 +325,11 @@ struct ConsoleHostAgentStatusCounts: Equatable {
     }
 
     init(agents: [ConsoleAgent]) {
-        blocked = agents.count { $0.agent.status == .blocked }
-        error = agents.count { $0.agent.status == .error }
-        working = agents.count { $0.agent.status == .working }
-        done = agents.count { $0.agent.status == .done }
+        let listed = agents.map { ($0.agent.status, ConsoleAgentStatusFilter($0)) }
+        blocked = listed.count { $0.1 == .blocked && $0.0 != .error }
+        error = listed.count { $0.1 == .blocked && $0.0 == .error }
+        working = listed.count { $0.1 == .working }
+        done = listed.count { $0.1 == .done }
     }
 
     var items: [ConsoleHostAgentStatusCount] {
@@ -341,16 +342,28 @@ struct ConsoleHostAgentStatusCounts: Equatable {
     }
 }
 
-/// One choice of the Agents list's status filter. Blocked carries Error:
-/// both ask for the user, and the list already sorts them together.
+/// One choice of the Agents list's status filter, and the list status it sorts
+/// and counts by: the desktop's `stateOf()`. Blocked carries Error.
 enum ConsoleAgentStatusFilter: String, CaseIterable, Identifiable, Sendable {
-    case blocked, working, done, idle
+    case blocked, working, planReady, done, idle
 
     var id: String { rawValue }
 
-    init?(_ status: AgentStatus) {
+    init?(_ agent: ConsoleAgent) {
+        let status = agent.agent.status
+        if status == .blocked {
+            self = agent.purrnessState?.planReady == true ? .planReady : .blocked
+            return
+        }
+        if let away = agent.purrnessState?.away?.state {
+            switch away {
+            case .moving, .away: self = .working
+            case .waiting, .error: self = .blocked
+            }
+            return
+        }
         switch status {
-        case .blocked, .error: self = .blocked
+        case .error: self = .blocked
         case .working: self = .working
         case .done: self = .done
         case .idle: self = .idle
@@ -364,8 +377,19 @@ enum ConsoleAgentStatusFilter: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .blocked: String(localized: "Blocked (\(count))")
         case .working: String(localized: "Working (\(count))")
+        case .planReady: String(localized: "Plan Ready (\(count))")
         case .done: String(localized: "Done (\(count))")
         case .idle: String(localized: "Idle (\(count))")
+        }
+    }
+
+    /// Needs you > Working > Plan ready > Idle; Done sorts with Idle and keeps its mark.
+    var sortRank: Int {
+        switch self {
+        case .blocked: 0
+        case .working: 1
+        case .planReady: 2
+        case .done, .idle: 3
         }
     }
 }
@@ -373,7 +397,7 @@ enum ConsoleAgentStatusFilter: String, CaseIterable, Identifiable, Sendable {
 extension Set<ConsoleAgentStatusFilter> {
     /// Empty admits everything; an unknown status shows only unfiltered.
     func admits(_ agent: ConsoleAgent) -> Bool {
-        isEmpty || ConsoleAgentStatusFilter(agent.agent.status).map(contains) == true
+        isEmpty || ConsoleAgentStatusFilter(agent).map(contains) == true
     }
 }
 

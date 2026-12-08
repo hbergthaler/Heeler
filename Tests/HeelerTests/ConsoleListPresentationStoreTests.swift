@@ -213,12 +213,12 @@ struct ConsoleListPresentationStoreTests {
         let byHost = store.sections(hosts: records, agents: agents)
         #expect(byHost.map(\.hostName) == ["m3", "Build"])
         #expect(byHost.map(\.hostIDs) == [[tui.id, tmux.id], [build.id]])
-        #expect(byHost[0].agents.map(\.hostID) == [tui.id, tmux.id])
+        #expect(byHost[0].agents.map(\.hostID) == [tmux.id, tui.id])
         #expect(byHost[0].statusCounts == .init(working: 1, done: 1))
 
         let cards = store.workspaceSections(hosts: records, agents: agents)
         #expect(cards.map(\.hostName) == ["m3", "m3", "Build"])
-        #expect(cards.map(\.id.hostID) == [tui.id, tmux.id, build.id])
+        #expect(cards.map(\.id.hostID) == [tmux.id, tui.id, build.id])
 
         // When a later Server of m3 has a higher-priority Agent, both By Host
         // and By Workspace match All Agents filtered to m3 instead of burying
@@ -299,6 +299,109 @@ struct ConsoleListPresentationStoreTests {
             ConsoleAgentsSurface(
                 hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
                 presentationMode: .grouped, projectedSectionCount: 0) == .noAgents)
+    }
+
+    private func purrnessAgent(
+        host: Host, paneID: String, status: AgentStatus, labels: [String: String]
+    ) -> ConsoleAgent {
+        var row = consoleAgent(host: host, paneID: paneID, status: status)
+        row.purrnessState = PurrnessState(labels: labels)
+        return row
+    }
+
+    @Test func listStatusFollowsPurrnessPlanAndHandoff() {
+        let host = Host.fixture()
+        func listStatus(_ status: AgentStatus, _ labels: [String: String]? = nil) -> ConsoleAgentStatusFilter? {
+            guard let labels else {
+                return ConsoleAgentStatusFilter(consoleAgent(host: host, paneID: "p1", status: status))
+            }
+            return ConsoleAgentStatusFilter(purrnessAgent(host: host, paneID: "p1", status: status, labels: labels))
+        }
+        let plan = ["purrness.plan": "ready"]
+        #expect(listStatus(.blocked, plan) == .planReady)
+        #expect(listStatus(.blocked, [:]) == .blocked)
+        #expect(listStatus(.working, plan) == .working)
+        #expect(listStatus(.idle, plan) == .idle)
+        #expect(listStatus(.done, plan) == .done)
+
+        #expect(listStatus(.idle, ["purrness.away": "moving:spark"]) == .working)
+        #expect(listStatus(.idle, ["purrness.away": "away:spark"]) == .working)
+        #expect(listStatus(.idle, ["purrness.away": "waiting:spark"]) == .blocked)
+        #expect(listStatus(.done, ["purrness.away": "error:spark"]) == .blocked)
+        #expect(listStatus(.blocked, ["purrness.away": "away:spark"]) == .blocked)
+        #expect(listStatus(.blocked, ["purrness.plan": "ready", "purrness.away": "away:spark"]) == .planReady)
+
+        #expect(listStatus(.error) == .blocked)
+        #expect(listStatus(.working) == .working)
+        #expect(listStatus(.done) == .done)
+        #expect(listStatus(.idle) == .idle)
+        #expect(listStatus(AgentStatus(rawValue: "future")) == nil)
+    }
+
+    private func purrnessMix(host: Host) -> [ConsoleAgent] {
+        [
+            purrnessAgent(host: host, paneID: "5-moving", status: .idle, labels: ["purrness.away": "moving:spark"]),
+            consoleAgent(host: host, paneID: "8-unknown", status: AgentStatus(rawValue: "future")),
+            consoleAgent(host: host, paneID: "2-idle", status: .idle),
+            purrnessAgent(host: host, paneID: "3-plan", status: .blocked, labels: ["purrness.plan": "ready"]),
+            consoleAgent(host: host, paneID: "6-blocked", status: .blocked),
+            consoleAgent(host: host, paneID: "1-done", status: .done),
+            purrnessAgent(host: host, paneID: "7-waiting", status: .idle, labels: ["purrness.away": "waiting:spark"]),
+            consoleAgent(host: host, paneID: "4-working", status: .working),
+        ]
+    }
+
+    @Test func agentsSortNeedsYouThenWorkingThenPlanReadyThenIdle() throws {
+        let sorted = purrnessMix(host: Host.fixture()).consoleSorted()
+        #expect(sorted.map(\.agent.paneID) == [
+            "6-blocked", "7-waiting", "4-working", "5-moving", "3-plan", "1-done", "2-idle", "8-unknown",
+        ])
+        let done = try #require(sorted.first { $0.agent.paneID == "1-done" })
+        #expect(done.agent.status == .done)
+    }
+
+    @Test func planReadyIsItsOwnFilterAndLeftOutOfBlockedCounts() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let agents = (purrnessMix(host: host) + [consoleAgent(host: host, paneID: "9-error", status: .error)])
+            .consoleSorted()
+        let counts = ConsoleHostAgentStatusCounts(agents: agents)
+        #expect(counts == .init(blocked: 2, error: 1, working: 2, done: 1))
+        let store = ConsoleListPresentationStore(defaults: defaults)
+        #expect(store.sections(hosts: [host], agents: agents)[0].statusCounts == counts)
+
+        store.toggleStatusFilter(.planReady)
+        #expect(store.sections(hosts: [host], agents: agents)[0].agents.map(\.agent.paneID) == ["3-plan"])
+        store.toggleStatusFilter(.planReady)
+        store.toggleStatusFilter(.blocked)
+        #expect(store.sections(hosts: [host], agents: agents)[0].agents.map(\.agent.paneID)
+            == ["6-blocked", "7-waiting", "9-error"])
+    }
+
+    // Deliberately silent: Plan ready has a filter choice but no count of its own.
+    @Test func aReadyPlanGivesACollapsedCardOrHostHeaderNothingToCount() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let agents = [
+            purrnessAgent(host: host, paneID: "p1", status: .blocked, labels: ["purrness.plan": "ready"]),
+            consoleAgent(host: host, paneID: "p2", status: .idle),
+        ]
+        let store = ConsoleListPresentationStore(defaults: defaults)
+        store.toggleWorkspace(sid(host, "w1"))
+        let card = try #require(
+            ConsoleWorkspaceCard.cards(store.workspaceSections(hosts: [host], agents: agents)).first)
+        #expect(card.isCollapsed)
+        #expect(rowShape(card) == ["header"])
+        #expect(card.accessibilityValue == "2 Agents, Collapsed")
+
+        store.setCollapsed(true, for: host.id)
+        let header = ConsoleHostSectionHeaderPresentation(
+            section: try #require(store.sections(hosts: [host], agents: agents).first))
+        #expect(header.isCollapsed)
+        #expect(!header.showsStatusPills)
+        #expect(header.statusText == nil)
     }
 
     private func makeDefaults() throws -> (UserDefaults, cleanup: () -> Void) {

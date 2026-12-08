@@ -1405,8 +1405,8 @@ struct ConsoleStoreTests {
         let done = consoleAgent(
             hostID: hostB, hostName: "beta", paneID: "w2:p2", status: .done)
         let agents = [idle, working, blocked, done]
-        // Unpinned order is blocked > done > working > idle.
-        #expect(agents.consoleSorted().map(\.agent.paneID) == ["w2:p1", "w2:p2", "w1:p2", "w1:p1"])
+        // Unpinned order is blocked > working > idle and done together.
+        #expect(agents.consoleSorted().map(\.agent.paneID) == ["w2:p1", "w1:p2", "w1:p1", "w2:p2"])
 
         // idle pinned first (rank 1), working pinned more recently (rank 0).
         // Unpinned blocked/done keep their relative order.
@@ -1457,13 +1457,13 @@ struct ConsoleStoreTests {
         await store.resume()
         try await waitUntil("all four agents should arrive") { store.agents.count == 4 }
 
-        // Blocked > Done > Working > Idle, flat across both Hosts.
-        #expect(store.agents.map(\.agent.paneID) == ["w2:p1", "w2:p2", "w1:p2", "w1:p1"])
+        // Blocked > Working > Idle and Done together, flat across both Hosts.
+        #expect(store.agents.map(\.agent.paneID) == ["w2:p1", "w1:p2", "w1:p1", "w2:p2"])
         #expect(store.agents.first?.hostName == "beta")
         // Workspace rides along as a context tag.
         #expect(store.agents.first?.workspaceLabel == "Api")
-        #expect(store.agents[1].workspaceLabel == "Api")
-        #expect(store.agents.last?.repoName == "proj")
+        #expect(store.agents.last?.workspaceLabel == "Api")
+        #expect(store.agents[1].repoName == "proj")
 
         store.setHosts([])
     }
@@ -1561,17 +1561,17 @@ struct ConsoleStoreTests {
         store.setHosts([hostA, hostB])
         await store.resume()
         try await waitUntil("all four agents should arrive") { store.agents.count == 4 }
-        #expect(store.agents.map(\.agent.paneID) == ["w2:p1", "w2:p2", "w1:p2", "w1:p1"])
+        #expect(store.agents.map(\.agent.paneID) == ["w2:p1", "w1:p2", "w1:p1", "w2:p2"])
 
         // Pin the idle agent first, then the working one: working is rank 0.
         store.togglePin(hostID: hostA.id, paneID: "w1:p1")
-        #expect(store.agents.map(\.agent.paneID) == ["w1:p1", "w2:p1", "w2:p2", "w1:p2"])
+        #expect(store.agents.map(\.agent.paneID) == ["w1:p1", "w2:p1", "w1:p2", "w2:p2"])
 
         store.togglePin(hostID: hostA.id, paneID: "w1:p2")
         #expect(store.agents.map(\.agent.paneID) == ["w1:p2", "w1:p1", "w2:p1", "w2:p2"])
 
         store.togglePin(hostID: hostA.id, paneID: "w1:p2")
-        #expect(store.agents.map(\.agent.paneID) == ["w1:p1", "w2:p1", "w2:p2", "w1:p2"])
+        #expect(store.agents.map(\.agent.paneID) == ["w1:p1", "w2:p1", "w1:p2", "w2:p2"])
 
         store.setHosts([])
     }
