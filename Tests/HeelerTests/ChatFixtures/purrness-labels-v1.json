@@ -1,0 +1,677 @@
+{
+  "comment": "Written for the tests. The cases mirror purrness ~/Developer/purrness/pi/lib/herdr-state.ts (value table in pi/extensions/README.md, \"Herdr app state labels\"), pi/extensions/handoff/index.ts for purrness.handoff and purrness.handoff.origin, and the operator package's ~/Developer/dotfiles/pi/agent/local-packages/operator/lib/labels.ts. A key left out of expected means not set (planReady false).",
+  "maxLabel": 80,
+  "cases": [
+    {
+      "name": "no labels",
+      "labels": {},
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "unrelated labels only",
+      "labels": {
+        "herdr.space": "main",
+        "heeler.chat": "1"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode scope",
+      "labels": {
+        "purrness.mode": "scope"
+      },
+      "expected": {
+        "purrness": {
+          "mode": "scope"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode supervised",
+      "labels": {
+        "purrness.mode": "supervised"
+      },
+      "expected": {
+        "purrness": {
+          "mode": "supervised"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode standard",
+      "labels": {
+        "purrness.mode": "standard"
+      },
+      "expected": {
+        "purrness": {
+          "mode": "standard"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode autocommit",
+      "labels": {
+        "purrness.mode": "autocommit"
+      },
+      "expected": {
+        "purrness": {
+          "mode": "autocommit"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "workflow with marks",
+      "labels": {
+        "purrness.workflow": "▶ implement · 2/5 Parse labels"
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "▶ implement · 2/5 Parse labels"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "blocked text",
+      "labels": {
+        "purrness.blocked": "approve the plan"
+      },
+      "expected": {
+        "purrness": {
+          "blocked": "approve the plan"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 3",
+      "labels": {
+        "purrness.workers": "3"
+      },
+      "expected": {
+        "purrness": {
+          "workers": 3
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "context 62%",
+      "labels": {
+        "purrness.context": "62%"
+      },
+      "expected": {
+        "purrness": {
+          "context": 62
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "context 0%",
+      "labels": {
+        "purrness.context": "0%"
+      },
+      "expected": {
+        "purrness": {
+          "context": 0
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "plan ready",
+      "labels": {
+        "purrness.plan": "ready"
+      },
+      "expected": {
+        "purrness": {
+          "planReady": true
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away moving",
+      "labels": {
+        "purrness.away": "moving:spark"
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "moving",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away away",
+      "labels": {
+        "purrness.away": "away:spark"
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "away",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away waiting",
+      "labels": {
+        "purrness.away": "waiting:spark"
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "waiting",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away error",
+      "labels": {
+        "purrness.away": "error:spark"
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "error",
+            "machine": "spark"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "away machine with colon",
+      "labels": {
+        "purrness.away": "away:host:2222"
+      },
+      "expected": {
+        "purrness": {
+          "away": {
+            "state": "away",
+            "machine": "host:2222"
+          }
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "handoff session id",
+      "labels": {
+        "purrness.handoff": "0b9f8a52-6c1e-4f7b-9d3a-2e5c8f1a7b64"
+      },
+      "expected": {
+        "purrness": {
+          "handoff": "0b9f8a52-6c1e-4f7b-9d3a-2e5c8f1a7b64"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "handoff origin",
+      "labels": {
+        "purrness.handoff.origin": "t389"
+      },
+      "expected": {
+        "purrness": {
+          "handoffOrigin": "t389"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "everything together",
+      "labels": {
+        "purrness.mode": "autocommit",
+        "purrness.workflow": "▶ implement · 2/5 Parse labels",
+        "purrness.blocked": "answer a question",
+        "purrness.workers": "2",
+        "purrness.context": "41%",
+        "purrness.plan": "ready",
+        "purrness.away": "waiting:spark",
+        "purrness.handoff": "0b9f8a52-6c1e-4f7b-9d3a-2e5c8f1a7b64",
+        "purrness.handoff.origin": "t12",
+        "operator.level": "autopilot",
+        "operator.task": "run the tests",
+        "herdr.space": "main"
+      },
+      "parent": "t7",
+      "expected": {
+        "purrness": {
+          "mode": "autocommit",
+          "workflow": "▶ implement · 2/5 Parse labels",
+          "blocked": "answer a question",
+          "workers": 2,
+          "context": 41,
+          "planReady": true,
+          "away": {
+            "state": "waiting",
+            "machine": "spark"
+          },
+          "handoff": "0b9f8a52-6c1e-4f7b-9d3a-2e5c8f1a7b64",
+          "handoffOrigin": "t12"
+        },
+        "operator": {
+          "level": "autopilot",
+          "task": "run the tests",
+          "parent": "t7"
+        }
+      }
+    },
+    {
+      "name": "operator level supervised",
+      "labels": {
+        "operator.level": "supervised"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "supervised"
+        }
+      }
+    },
+    {
+      "name": "operator level autopilot",
+      "labels": {
+        "operator.level": "autopilot"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "autopilot"
+        }
+      }
+    },
+    {
+      "name": "operator level exec, the former name of supervised",
+      "labels": {
+        "operator.level": "exec"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "supervised"
+        }
+      }
+    },
+    {
+      "name": "operator level auto-exec, the former name of autopilot",
+      "labels": {
+        "operator.level": "auto-exec"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "level": "autopilot"
+        }
+      }
+    },
+    {
+      "name": "operator task",
+      "labels": {
+        "operator.task": "watch the build"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "task": "watch the build"
+        }
+      }
+    },
+    {
+      "name": "parent alone",
+      "labels": {},
+      "parent": "t42",
+      "expected": {
+        "purrness": {},
+        "operator": {
+          "parent": "t42"
+        }
+      }
+    },
+    {
+      "name": "parent empty",
+      "labels": {},
+      "parent": "",
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "empty values for every label",
+      "labels": {
+        "purrness.mode": "",
+        "purrness.workflow": "",
+        "purrness.blocked": "",
+        "purrness.workers": "",
+        "purrness.context": "",
+        "purrness.plan": "",
+        "purrness.away": "",
+        "purrness.handoff": "",
+        "purrness.handoff.origin": "",
+        "operator.level": "",
+        "operator.task": ""
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode turbo",
+      "labels": {
+        "purrness.mode": "turbo"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "mode Scope",
+      "labels": {
+        "purrness.mode": "Scope"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 0",
+      "labels": {
+        "purrness.workers": "0"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers -1",
+      "labels": {
+        "purrness.workers": "-1"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers three",
+      "labels": {
+        "purrness.workers": "three"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers 3.5",
+      "labels": {
+        "purrness.workers": "3.5"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workers +3",
+      "labels": {
+        "purrness.workers": "+3"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context 62",
+      "labels": {
+        "purrness.context": "62"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context %",
+      "labels": {
+        "purrness.context": "%"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context abc%",
+      "labels": {
+        "purrness.context": "abc%"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "context -5%",
+      "labels": {
+        "purrness.context": "-5%"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "plan done",
+      "labels": {
+        "purrness.plan": "done"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "malformed away 'away'",
+      "labels": {
+        "purrness.away": "away"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "malformed away ':spark'",
+      "labels": {
+        "purrness.away": ":spark"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "malformed away 'gone:spark'",
+      "labels": {
+        "purrness.away": "gone:spark"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "malformed away 'away:'",
+      "labels": {
+        "purrness.away": "away:"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator level read",
+      "labels": {
+        "operator.level": "read"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator level off",
+      "labels": {
+        "operator.level": "off"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator level auto",
+      "labels": {
+        "operator.level": "auto"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "workflow of 80 ASCII characters",
+      "labels": {
+        "purrness.workflow": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "workflow of 80 characters cut with an ellipsis",
+      "labels": {
+        "purrness.workflow": "▶ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "▶ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+        },
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.workflow of 81 characters",
+      "labels": {
+        "purrness.workflow": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.blocked of 81 characters",
+      "labels": {
+        "purrness.blocked": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.handoff of 81 characters",
+      "labels": {
+        "purrness.handoff": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "purrness.handoff.origin of 81 characters",
+      "labels": {
+        "purrness.handoff.origin": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "operator.task of 81 characters",
+      "labels": {
+        "operator.task": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "away of 81 characters",
+      "labels": {
+        "purrness.away": "moving:mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      },
+      "expected": {
+        "purrness": {},
+        "operator": {}
+      }
+    },
+    {
+      "name": "malformed beside valid",
+      "labels": {
+        "purrness.mode": "turbo",
+        "purrness.workers": "three",
+        "purrness.workflow": "▶ implement · 2/5 Parse labels",
+        "purrness.context": "62%",
+        "operator.level": "read",
+        "operator.task": "watch the build"
+      },
+      "expected": {
+        "purrness": {
+          "workflow": "▶ implement · 2/5 Parse labels",
+          "context": 62
+        },
+        "operator": {
+          "task": "watch the build"
+        }
+      }
+    }
+  ]
+}
