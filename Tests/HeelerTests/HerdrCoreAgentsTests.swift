@@ -29,7 +29,7 @@ struct HerdrCoreAgentsTests {
     private static func record(
         _ address: String, cwd: String = "/work/app", argv: [String] = ["/bin/zsh"], name: String? = nil,
         foreground: JSONValue = .null, status: JSONValue = .null, pid: Int? = 7, reason: String? = nil,
-        keep: Bool = false, title: String = "", labels: [String: String] = [:]
+        keep: Bool = false, title: String = "", labels: [String: String] = [:], parent: String? = nil
     ) -> JSONValue {
         .object([
             "address": .string(address), "cwd": .string(cwd), "state": .string("live"),
@@ -39,16 +39,17 @@ struct HerdrCoreAgentsTests {
             "pid": pid.map { .number(Double($0)) } ?? .null,
             "reason": reason.map(JSONValue.string) ?? .null,
             "labels": .object(labels.mapValues(JSONValue.string)),
+            "parent": parent.map(JSONValue.string) ?? .null,
         ])
     }
 
     private static func claude(
         _ address: String, cwd: String = "/work/app", state: String = "working", title: String = "",
-        keep: Bool = false, name: String? = nil, labels: [String: String] = [:]
+        keep: Bool = false, name: String? = nil, labels: [String: String] = [:], parent: String? = nil
     ) -> JSONValue {
         record(
             address, cwd: cwd, name: name, foreground: foreground(["claude"]),
-            status: report(state, app: "claude-code"), keep: keep, title: title, labels: labels)
+            status: report(state, app: "claude-code"), keep: keep, title: title, labels: labels, parent: parent)
     }
 
     private static func subscribeResult(_ terminals: [JSONValue]) -> JSONValue {
@@ -813,6 +814,53 @@ struct HerdrCoreAgentsTests {
                 sequence: 2, type: "labels", terminal: "t1",
                 data: .object(["labels": .object(["team": .string("web")])])))
         try await waitUntil("the new labels") { agent(store, "t1")?.agent.tokens == ["team": "web"] }
+    }
+
+    @Test func anAgentFollowsItsPurrnessAndOperatorLabels() async throws {
+        let (store, transport) = try await started([Self.claude("t1")])
+        defer { store.setHosts([]) }
+        let row = try #require(agent(store, "t1"))
+        #expect(row.purrnessState == PurrnessState(labels: [:]))
+        #expect(row.operatorState == OperatorState(labels: [:], parent: nil))
+        #expect(row.parentAgentID == nil)
+
+        func labels(_ sequence: Int, _ labels: [String: String]) -> Data {
+            Self.event(
+                sequence: sequence, type: "labels", terminal: "t1",
+                data: .object(["labels": .object(labels.mapValues(JSONValue.string))]))
+        }
+
+        await transport.deliver(labels(2, ["purrness.workflow": "review-pr", "operator.level": "supervised"]))
+        try await waitUntil("the added labels") { agent(store, "t1")?.purrnessState?.workflow == "review-pr" }
+        #expect(agent(store, "t1")?.operatorState?.level == .supervised)
+
+        await transport.deliver(labels(3, ["purrness.workflow": "execute-tasks", "operator.level": "autopilot"]))
+        try await waitUntil("the changed labels") {
+            agent(store, "t1")?.purrnessState?.workflow == "execute-tasks"
+        }
+        #expect(agent(store, "t1")?.operatorState?.level == .autopilot)
+
+        await transport.deliver(labels(4, [:]))
+        try await waitUntil("the removed labels") { agent(store, "t1")?.purrnessState?.workflow == nil }
+        #expect(agent(store, "t1")?.operatorState?.level == nil)
+    }
+
+    @Test func anAgentStartedByAnotherNamesItsParentWhileThatOneIsListed() async throws {
+        let (store, transport) = try await started([
+            Self.claude("t1"),
+            Self.claude("t2", parent: "t1"),
+            Self.record("t3", foreground: Self.foreground(["/bin/zsh"])),
+            Self.claude("t4", parent: "t3"),
+        ])
+        defer { store.setHosts([]) }
+        #expect(agent(store, "t2")?.parentAgentID == ConsoleAgent.ID(hostID: host.id, paneID: "t1"))
+        #expect(agent(store, "t2")?.operatorState?.parent == "t1")
+        #expect(agent(store, "t1")?.parentAgentID == nil)
+        #expect(agent(store, "t4")?.operatorState?.parent == "t3")
+        #expect(agent(store, "t4")?.parentAgentID == nil)
+
+        await transport.deliver(Self.event(sequence: 2, type: "removed", terminal: "t1", data: .null))
+        try await waitUntil("the parent gone") { agent(store, "t2")?.parentAgentID == nil }
     }
 
     @Test func anAgentWithNoTitleYetIsNamedForItsProgram() async throws {

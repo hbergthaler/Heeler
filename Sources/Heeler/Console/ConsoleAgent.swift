@@ -46,6 +46,11 @@ struct ConsoleAgent: Identifiable, Sendable, Equatable {
     /// Set for a core or Rex Host's rows: its Terminals can start in a Windows directory.
     /// A Herdr TUI Host's on Windows have no such offer.
     var startsTerminalsInWindowsDirectories = false
+    /// What purrness and the operator wrote on a herdr-core Terminal; nil on every other Server Kind.
+    var purrnessState: PurrnessState?
+    var operatorState: OperatorState?
+    /// The Agent that started this one, while this Host lists it.
+    var parentAgentID: ID?
     /// Only the resolved directory from the latest PaneInfo.
     private var paneDirectory: String?
 
