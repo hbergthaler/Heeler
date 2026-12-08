@@ -386,7 +386,10 @@ three fixed Row Slots, and every Agent on a Host shares them: herdr's
 per-kind `rows_by_agent` overrides are decoded but never applied. herdr's
 `state_icon` never appears as a field; the Status Badge field or the Status
 Ring shows the status. Heeler Pin remains independent chrome; choosing
-status as a field shows it as text in the row.
+status as a field shows it as text in the row. In the Console, on a herdr-core
+Host, the left sides are not the layout's: Row 1 is the Agent's name and Row 2
+its Host, Workspace and purrness state (`ConsoleAgentRowLines`); the layout
+still gives the right sides, less the Host name, and the Live Activity rows.
 _Avoid_: card template, sidebar format
 
 **Conversation Title**:

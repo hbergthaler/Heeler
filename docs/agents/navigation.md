@@ -60,6 +60,9 @@ The [Rex workflow map](rex-daily-workflows.md) follows the normal controls throu
   `AgentCardLines` in [AgentCardView](../../Sources/Heeler/Console/AgentCardView.swift)
   places each row's right side; coverage in `AgentCardChangesTotalsTests`
   ([ChangesBadgeTests](../../Tests/HeelerTests/ChangesBadgeTests.swift)).
+  [ConsoleAgentRowLines](../../Sources/Heeler/Console/ConsoleAgentRowLines.swift)
+  gives a herdr-core Agent's two lines, taken in `AgentCardPresentation`; coverage in
+  [ConsoleAgentRowLinesTests](../../Tests/HeelerTests/ConsoleAgentRowLinesTests.swift).
   [AgentKindMark](../../Sources/Heeler/Console/AgentKindMark.swift) maps kinds to
   `AgentMarks.xcassets`, and its `AgentStatusAvatar` is the Status Ring that
   leads each `AgentCardView`. Coverage: [AgentKindMarkTests](../../Tests/HeelerTests/AgentKindMarkTests.swift).

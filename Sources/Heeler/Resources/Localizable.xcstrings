@@ -5402,6 +5402,47 @@
         }
       }
     },
+    "%lld workers" : {
+      "comment" : "Running purrness subagents on an Agent row.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld worker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld workers"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ワーカー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个成员"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個成員"
+          }
+        }
+      }
+    },
     "%lld working" : {
       "comment" : "Count of a Host's Agents by status, including Live Activity summaries and accessibility labels.",
       "localizations" : {
@@ -86900,6 +86941,9 @@
         }
       }
     },
+    "handoff - (%@)" : {
+      "comment" : "Name of a space that holds a handed-off purrness session. Argument: the space it left."
+    },
     "herdr session list returned an invalid session name" : {
       "comment" : "Detail of a connection error.",
       "localizations" : {
@@ -87313,6 +87357,9 @@
           }
         }
       }
+    },
+    "local" : {
+      "comment" : "Machine name on an Agent row for the Host the Herdr desktop app runs on."
     },
     "macOS / Linux" : {
       "localizations" : {
@@ -88602,6 +88649,15 @@
           }
         }
       }
+    },
+    "⇄ %@ · error" : {
+      "comment" : "A handed-off purrness session on an Agent row. Argument: the machine it is on."
+    },
+    "⇄ %@ · moving" : {
+      "comment" : "A handed-off purrness session on an Agent row. Argument: the machine it is on."
+    },
+    "⇄ %@ · waiting" : {
+      "comment" : "A handed-off purrness session on an Agent row. Argument: the machine it is on."
     },
     "−%lld" : {
       "shouldTranslate" : false

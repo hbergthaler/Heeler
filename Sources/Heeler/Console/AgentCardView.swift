@@ -411,12 +411,31 @@ struct AgentCardPresentation: Equatable, Sendable {
 
     /// `leadsWithMark` for an Agents list row, which leads with the
     /// program's mark: the kind word leaves rows it would only repeat (see
-    /// `AgentRowRenderer.render`).
+    /// `AgentRowRenderer.render`). A herdr-core Agent's left side is
+    /// `ConsoleAgentRowLines`, not the layout's rows.
     init(
         agent: ConsoleAgent, layout: AgentRowLayout = .heelerDefault, hiding: Set<AgentRowToken> = [],
         leadsWithMark: Bool = false
     ) {
         isMarked = leadsWithMark && AgentKindMark.names(kind: agent.agent.kind)
+        if let lines = ConsoleAgentRowLines(agent: agent) {
+            let title = [RenderedToken(token: .pane, text: lines.title, fg: nil, bold: nil, dim: nil)]
+            let parts: [(AgentRowToken, String?)] = [
+                (.host, lines.machine), (.workspace, lines.space),
+                (.label("purrness.workflow"), lines.state), (.label("purrness.workers"), lines.workers),
+            ]
+            var details: [RenderedToken] = []
+            for case let (token, text?) in parts where !hiding.contains(token) {
+                if !details.isEmpty { details.append(.separator) }
+                details.append(RenderedToken(token: token, text: text, fg: nil, bold: nil, dim: nil))
+            }
+            rows = details.isEmpty ? [title] : [title, details]
+            slots = details.isEmpty ? [0] : [0, 1]
+            emptiedSlots = details.isEmpty ? [1] : []
+            trailing = AgentRowRenderer.renderTrailing(layout: layout, agent: agent, hiding: hiding)
+                .map { $0.filter { $0 != .host } }
+            return
+        }
         var omitsMarkedKind = leadsWithMark
         var rendered = AgentRowRenderer.renderSlots(
             layout: layout, agent: agent, hiding: hiding, omittingMarkedKind: omitsMarkedKind)
