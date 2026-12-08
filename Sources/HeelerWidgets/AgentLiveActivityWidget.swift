@@ -48,9 +48,13 @@ enum AgentActivityStatusStyle {
     ) -> UIColor {
         let agentStatus = paletteStatus(for: status)
         let uiColor: UIColor
-        switch role {
-        case .ink: uiColor = agentStatus.inkUIColor
-        case .wash: uiColor = agentStatus.tintUIColor
+        if status == AgentActivityDetails.AgentDetail.planReadyStatus {
+            uiColor = .systemBlue
+        } else {
+            switch role {
+            case .ink: uiColor = agentStatus.inkUIColor
+            case .wash: uiColor = agentStatus.tintUIColor
+            }
         }
         switch surface {
         case .lockScreen:
@@ -335,7 +339,7 @@ enum AgentActivityIsland {
         }
         .contentMargins(
             [.leading, .trailing], AgentActivityIslandMetrics.expandedSideMargin, for: .expanded)
-        .keylineTint(presentation.counts.blocked > 0
+        .keylineTint(presentation.counts.blocked > presentation.planReadyCount
             ? AgentActivityStatusStyle.ink(for: "blocked", on: .island).opacity(0.55) : nil)
         .widgetURL(AgentActivityLink.consoleURL(hostID: hostID))
     }
@@ -384,8 +388,9 @@ extension View {
 }
 
 /// The island's drawn status marks. `filled` (compact and minimal) puts
-/// Blocked and Done in a filled circle, with the count in place of the mark
-/// when one is given; `card` (expanded) draws Done as a bare check.
+/// Blocked, Done and Plan ready (no mark) in a filled circle, with the count
+/// in place of the mark when one is given; `card` (expanded) draws Done as a
+/// bare check.
 struct AgentActivityIslandGlyph: View {
     enum Style { case filled, card }
 
@@ -423,6 +428,8 @@ struct AgentActivityIslandGlyph: View {
                 Circle().fill(color)
                 if let count {
                     countText(count, size: count >= 10 ? r * 1.05 : r * 1.2, color: cut)
+                } else if status == AgentActivityDetails.AgentDetail.planReadyStatus {
+                    EmptyView()
                 } else if status == "done" {
                     Path { path in
                         path.move(to: CGPoint(x: r * 0.54, y: r * 1.03))
@@ -768,10 +775,7 @@ struct AgentActivityIslandSummary: View {
         .lineLimit(1)
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AgentActivityCopy.countPhrases(.init(
-            working: summary.first { $0.status == "working" }?.count ?? 0,
-            blocked: summary.first { $0.status == "blocked" }?.count ?? 0,
-            done: summary.first { $0.status == "done" }?.count ?? 0)).joinedAsPhraseList)
+        .accessibilityLabel(AgentActivityCopy.countPhrases(summary).joinedAsPhraseList)
     }
 }
 

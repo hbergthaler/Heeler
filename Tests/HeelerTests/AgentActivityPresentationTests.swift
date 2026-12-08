@@ -497,6 +497,90 @@ struct AgentActivityPresentationTests {
         #expect(AgentActivityNarration.rowLabel(for: agent) == "Row 1, Row 2, Row 3, Working")
     }
 
+    private func planReadyPresentation(
+        _ statuses: [String], counts: Counts
+    ) -> AgentActivityPresentation {
+        .detailed(
+            details: .init(hostName: "mbp", agents: statuses.enumerated().map {
+                agentDetail(paneID: "t\($0.offset)", status: $0.element)
+            }),
+            counts: counts)
+    }
+
+    @Test func planReadyLeavesTheBlockedCountAndComesLast() {
+        let counts = Counts(working: 1, blocked: 2, done: 0)
+        let presentation = planReadyPresentation(["plan_ready", "working", "blocked"], counts: counts)
+        #expect(presentation.attentionItems.map(\.status) == ["blocked", "working", "plan_ready"])
+        #expect(presentation.attentionItems.map(\.count) == [1, 1, 1])
+        #expect(presentation.agentsInAttentionOrder.map(\.status) == ["blocked", "working", "plan_ready"])
+
+        let countsOnly = AgentActivityPresentation.countsOnly(counts: counts)
+        #expect(countsOnly.attentionItems.map(\.status) == ["blocked", "working"])
+        #expect(countsOnly.attentionItems.map(\.count) == [2, 1])
+
+        let noBlocked = planReadyPresentation(["plan_ready"], counts: .init(working: 0, blocked: 0, done: 0))
+        #expect(noBlocked.planReadyCount == 0)
+    }
+
+    @Test func lockScreenCountsAPlanReadyAgentWithoutATileOnItsOwn() {
+        let screen = AgentActivityLockScreenPresentation(
+            presentation: planReadyPresentation(
+                ["working", "working", "plan_ready"], counts: .init(working: 2, blocked: 1, done: 0)),
+            isStale: false)
+        #expect(screen.tiles.map(\.status) == ["working", "working"])
+        #expect(screen.footer == .phrases(["+1 plan ready"]))
+
+        let alone = AgentActivityLockScreenPresentation(
+            presentation: planReadyPresentation(["plan_ready"], counts: .init(working: 0, blocked: 1, done: 0)),
+            isStale: false)
+        #expect(alone.tiles.map(\.status) == ["plan_ready"])
+        #expect(alone.footer == .total("1 agent"))
+    }
+
+    @Test func islandShowsPlanReadyAsAFourthStatus() {
+        let island = AgentActivityIslandPresentation(
+            presentation: planReadyPresentation(
+                ["plan_ready", "working", "blocked"], counts: .init(working: 1, blocked: 2, done: 0)),
+            hostID: "host", hostSnapshot: nil)
+        #expect(island.tallies.last == .init(status: "plan_ready", count: 1))
+        #expect(island.accessibilityLabel == "1 needs you, 1 working, 1 plan ready")
+
+        let four = Compact(
+            tallies: ["blocked", "done", "working", "plan_ready"].map { .init(status: $0, count: 1) },
+            letter: nil, screenWidth: 430)
+        #expect(four.leading.map(\.status) == ["blocked", "done"])
+        #expect(four.trailing.map(\.status) == ["working", "plan_ready"])
+
+        let alone = Compact(tallies: [.init(status: "plan_ready", count: 1)], letter: nil, screenWidth: 430)
+        #expect(alone.leading == [.symbol("plan_ready")])
+        #expect(alone.trailing == [.count("plan_ready", 1)])
+
+        let carded = AgentActivityIslandExpanded(presentation: planReadyPresentation(
+            ["plan_ready", "working"], counts: .init(working: 1, blocked: 1, done: 0)))
+        #expect(carded.cards.map(\.status) == ["working", "plan_ready"])
+
+        let overflow = AgentActivityIslandExpanded(presentation: planReadyPresentation(
+            ["plan_ready", "working", "blocked", "done"], counts: .init(working: 1, blocked: 2, done: 1)))
+        #expect(overflow.cards.map(\.status) == ["blocked", "done", "working"])
+        #expect(overflow.summary == [.init(status: "plan_ready", count: 1)])
+    }
+
+    @Test func planReadyHasItsOwnWordsAndColour() {
+        #expect(AgentActivityCopy.lockScreenStatus("plan_ready") == "Plan Ready")
+        #expect(AgentActivityCopy.count(2, status: "plan_ready") == "2 plan ready")
+        #expect(AgentActivityCopy.lockScreenOverflow(1, status: "plan_ready") == "+1 plan ready")
+        #expect(AgentActivityNarration.rowLabel(for: agentDetail(paneID: "t1", status: "plan_ready"))
+            .hasSuffix("Plan Ready"))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(
+                rgba(UIColor(AgentActivityStatusStyle.ink(for: "plan_ready", on: .lockScreen)), style)
+                    == rgba(UIColor.systemBlue, style))
+        }
+        #expect(
+            rgba(UIColor(AgentActivityStatusStyle.ink(for: "plan_ready", on: .island)), .light)
+                == rgba(UIColor.systemBlue, .dark))
+    }
+
     private func rgba(_ color: UIColor, _ style: UIUserInterfaceStyle) -> [Int] {
         rgba(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)))
     }

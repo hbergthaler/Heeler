@@ -86,6 +86,39 @@ struct AgentActivityEnvelopeTests {
         #expect(opened.agents.map(\.status) == ["working", "blocked"])
     }
 
+    @Test func aPlanReadyAgentSealsAsBlockedWithItsPlanMark() throws {
+        let key = Data(0..<32)
+        let details = AgentActivityDetails(
+            hostName: "mbp",
+            agents: [
+                .init(
+                    paneID: "t1", kind: "pi",
+                    status: AgentActivityDetails.AgentDetail.planReadyStatus, title: nil)
+            ])
+
+        let sealed = try AgentActivityEnvelope.seal(details, using: key)
+        let plaintext = try SealedEnvelopeCodec.open(
+            sealed, using: key, authenticating: Data("HERDR-ACTIVITY:1".utf8))
+
+        #expect(
+            String(data: plaintext, encoding: .utf8)
+                == #"{"agents":[{"kind":"pi","pane":"t1","plan":"ready","status":"blocked"}],"host":"mbp","v":1}"#)
+        #expect(try AgentActivityEnvelope.open(sealed, using: key).agents.map(\.status) == ["plan_ready"])
+    }
+
+    @Test func aSendersPlanMarkOpensAsPlanReadyOnlyOnABlockedAgent() throws {
+        let key = Data(0..<32)
+        let plaintext = Data(
+            #"{"agents":[{"kind":"pi","pane":"t1","plan":"ready","status":"blocked"},{"kind":"pi","pane":"t2","plan":"ready","status":"working"},{"kind":"pi","pane":"t3","plan":"draft","status":"blocked"},{"kind":"pi","pane":"t4","status":"blocked"}],"host":"mbp","v":1}"#
+                .utf8)
+        let sealed = try SealedEnvelopeCodec.seal(
+            plaintext, using: key, authenticating: Data("HERDR-ACTIVITY:1".utf8))
+
+        let opened = try AgentActivityEnvelope.open(sealed, using: key)
+
+        #expect(opened.agents.map(\.status) == ["plan_ready", "working", "blocked", "blocked"])
+    }
+
     @Test(arguments: vectors.invalid)
     func rejectsInvalidVector(vector: LiveActivityVectorFile.Invalid) throws {
         let key = try #require(Data(base64URLEncoded: vector.key))

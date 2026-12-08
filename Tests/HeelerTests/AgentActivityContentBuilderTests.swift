@@ -164,6 +164,46 @@ struct AgentActivityContentBuilderTests {
         #expect(desire.agents.first?.rows?.first?.first?.text == "Error")
     }
 
+    @Test func aPlanReadyAgentCountsAsBlockedAndReadsPlanReady() throws {
+        let planReady = ["purrness.plan": "ready"]
+        let agents = [
+            agent("t3", .working, kind: "pi"),
+            agent("t2", .blocked, kind: "pi"),
+            agent("t1", .blocked, kind: "pi", purrness: planReady),
+        ]
+        let desire = try #require(AgentActivityContentBuilder.desire(from: agents, hostName: "mbp"))
+
+        #expect(desire.counts == .init(working: 1, blocked: 2, done: 0))
+        #expect(desire.agents.map(\.paneID) == ["t1", "t2", "t3"])
+        #expect(desire.agents.map(\.status) == ["plan_ready", "blocked", "working"])
+        let state = try #require(AgentActivityContentBuilder.make(agents: agents, hostName: "mbp", key: key))
+        #expect(try opened(state).agents.first?.status == "plan_ready")
+
+        let working = try #require(AgentActivityContentBuilder.desire(
+            from: [agent("t4", .working, kind: "pi", purrness: planReady)], hostName: "mbp"))
+        #expect(working.agents.map(\.status) == ["working"])
+    }
+
+    @Test func aHandedOffAgentIsWorkingOrBlockedWhateverItsOwnStatus() throws {
+        let desire = try #require(AgentActivityContentBuilder.desire(
+            from: [
+                agent("t1", .idle, kind: "pi", purrness: ["purrness.away": "moving:spark"]),
+                agent("t2", .done, kind: "pi", purrness: ["purrness.away": "away:spark"]),
+                agent("t3", .idle, kind: "pi", purrness: ["purrness.away": "waiting:spark"]),
+                agent("t4", .idle, kind: "pi", purrness: ["purrness.away": "error:spark"]),
+                agent("t5", .blocked, kind: "pi", purrness: ["purrness.away": "away:spark"]),
+            ],
+            hostName: "mbp"))
+
+        #expect(desire.counts == .init(working: 2, blocked: 3, done: 0))
+        #expect(Dictionary(uniqueKeysWithValues: desire.agents.map { ($0.paneID, $0.status) }) == [
+            "t1": "working", "t2": "working", "t3": "blocked", "t4": "blocked", "t5": "blocked",
+        ])
+        #expect(AgentActivityContentBuilder.desire(
+            from: [agent("t1", .idle, kind: "pi", purrness: ["purrness.away": "moving:spark"])],
+            hostName: "mbp") != nil)
+    }
+
     @Test func returnsNilWhenNothingIsEligible() {
         let agents = [
             agent("w:p1", .idle),
@@ -365,12 +405,14 @@ struct AgentActivityContentBuilderTests {
     private func agent(
         _ paneID: String, _ status: AgentStatus,
         kind: String = "claude", title: String = "Task", name: String? = nil,
-        workspace: String? = nil
+        workspace: String? = nil, purrness: [String: String]? = nil
     ) -> ConsoleAgent {
-        ConsoleAgent(
+        var row = ConsoleAgent(
             hostID: hostID, hostName: "mbp",
             agent: Agent(
                 .fixture(paneID: paneID, status: status, kind: kind, title: title, name: name)),
             workspaceLabel: workspace, repositoryCheckout: nil)
+        row.purrnessState = purrness.map(PurrnessState.init(labels:))
+        return row
     }
 }

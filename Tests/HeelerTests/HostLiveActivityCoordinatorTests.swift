@@ -311,6 +311,28 @@ struct HostLiveActivityCoordinatorTests {
         }
     }
 
+    @Test func aHandedOffIdleAgentStartsAnActivityAsWorking() async throws {
+        try await withFixture { defaults in
+            try await registerDevice()
+            armWorld()
+            let coordinator = makeCoordinator(defaults: defaults)
+            var row = ConsoleAgent(
+                hostID: host.id, hostName: "mbp",
+                agent: Agent(.fixture(paneID: observedPaneID, status: .idle, kind: "pi")),
+                workspaceLabel: nil, repositoryCheckout: nil)
+            row.purrnessState = PurrnessState(labels: ["purrness.away": "moving:spark"])
+
+            coordinator.start()
+            coordinator.agentsDidChange([row])
+
+            try await waitUntil("a handed-off Agent should start an activity once settled") {
+                !controller.requested.isEmpty
+            }
+            #expect(controller.requested.count == 1)
+            #expect(controller.requested[0].counts == .init(working: 1, blocked: 0, done: 0))
+        }
+    }
+
     @Test func aFlapBackToTheAppliedDesireDoesNotEnd() async throws {
         try await withFixture { defaults in
             try await registerDevice()

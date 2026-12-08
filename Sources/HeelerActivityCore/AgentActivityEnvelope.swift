@@ -15,6 +15,8 @@ struct AgentActivityDetails: Sendable, Equatable {
     }
 
     struct AgentDetail: Sendable, Equatable {
+        static let planReadyStatus = "plan_ready"
+
         var paneID: String
         var kind: String
         /// The herdr agent name (`display_agent ?? name`); nil when unnamed.
@@ -22,6 +24,7 @@ struct AgentActivityDetails: Sendable, Equatable {
         /// The herdr workspace label; nil when an older producer did not
         /// include one or the workspace is unavailable.
         var workspace: String? = nil
+        /// The wire status, or `plan_ready` for a Blocked Agent whose plan waits (`status: blocked`, `plan: ready`).
         var status: String
         var title: String?
         /// Rendered Agent List Fields. Nil retains the legacy identity layout.
@@ -151,8 +154,11 @@ enum AgentActivityEnvelope {
             guard let kind = item.kind, !kind.isEmpty else {
                 throw .badPayload(reason: "kind must be a non-empty string")
             }
-            guard let status = item.status, !status.isEmpty else {
+            guard var status = item.status, !status.isEmpty else {
                 throw .badPayload(reason: "status must be a non-empty string")
+            }
+            if status == "blocked", item.plan == "ready" {
+                status = AgentActivityDetails.AgentDetail.planReadyStatus
             }
             agents.append(
                 AgentActivityDetails.AgentDetail(
@@ -169,9 +175,11 @@ enum AgentActivityEnvelope {
     /// is established by the producer and must survive sealing.
     private static func encodePlaintext(_ details: AgentActivityDetails) throws -> Data {
         let agents = Array(details.agents.prefix(5)).map { agent in
-            OutgoingAgent(
+            let planReady = agent.status == AgentActivityDetails.AgentDetail.planReadyStatus
+            return OutgoingAgent(
                 kind: agent.kind, name: nonEmpty(agent.name), pane: agent.paneID,
-                rows: agent.rows, status: agent.status, title: nonEmpty(agent.title),
+                plan: planReady ? "ready" : nil, rows: agent.rows,
+                status: planReady ? "blocked" : agent.status, title: nonEmpty(agent.title),
                 workspace: nonEmpty(agent.workspace))
         }
         let encoder = JSONEncoder()
@@ -198,6 +206,7 @@ enum AgentActivityEnvelope {
         var kind: String?
         var name: String?
         var status: String?
+        var plan: String?
         var title: String?
         var workspace: String?
         var rows: [[AgentActivityDetails.Field]]?
@@ -213,6 +222,7 @@ enum AgentActivityEnvelope {
         var kind: String
         var name: String?
         var pane: String
+        var plan: String?
         var rows: [[AgentActivityDetails.Field]]?
         var status: String
         var title: String?

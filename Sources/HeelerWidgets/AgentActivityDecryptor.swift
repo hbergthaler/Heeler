@@ -30,8 +30,8 @@ enum AgentActivityPresentation: Equatable, Sendable {
         }
     }
 
-    /// Blocked, Done, then Working. The Host puts pinned Agents first, so this
-    /// keeps a pin ahead only within its status.
+    /// Blocked, Done, Working, then Plan ready. The Host puts pinned Agents
+    /// first, so this keeps a pin ahead only within its status.
     var agentsInAttentionOrder: [AgentActivityDetails.AgentDetail] {
         // Swift's sort is not documented as stable; the offset keeps the
         // sender's order within a status.
@@ -43,12 +43,28 @@ enum AgentActivityPresentation: Equatable, Sendable {
             .map(\.element)
     }
 
+    /// Listed Agents whose plan waits for approval; the wire counts them under Blocked.
+    var planReadyCount: Int {
+        min(counts.blocked, agents.filter { $0.status == AgentActivityDetails.AgentDetail.planReadyStatus }.count)
+    }
+
+    /// Non-zero counts in attention order: Blocked, Done, Working, Plan ready.
+    var attentionItems: [(status: String, count: Int)] {
+        let planReady = planReadyCount
+        var remaining = counts
+        remaining.blocked -= planReady
+        var items = remaining.attentionItems
+        if planReady > 0 { items.append((AgentActivityDetails.AgentDetail.planReadyStatus, planReady)) }
+        return items
+    }
+
     private static func attentionRank(of status: String) -> Int {
         switch status {
         case "blocked": 0
         case "done": 1
         case "working": 2
-        default: 3
+        case AgentActivityDetails.AgentDetail.planReadyStatus: 3
+        default: 4
         }
     }
 }
@@ -94,8 +110,7 @@ struct AgentActivityLockScreenPresentation: Equatable, Sendable {
         let tiles = Array(presentation.agentsInAttentionOrder.prefix(2))
         self.tiles = tiles
 
-        let counts = presentation.counts
-        let tallies = counts.attentionItems
+        let tallies = presentation.attentionItems
         countColumns = tiles.isEmpty ? tallies.map { CountColumn(status: $0.status, count: $0.count) } : []
 
         var phrases = [String]()
@@ -110,7 +125,7 @@ struct AgentActivityLockScreenPresentation: Equatable, Sendable {
             phrases.append(String(localized: "May be out of date",
                 comment: "Lock Screen Live Activity footer when updates have stopped."))
         }
-        let total = counts.total
+        let total = presentation.counts.total
         footer = phrases.isEmpty
             ? .total(String(localized: "\(total) agents", comment: "Total number of Agents on a Host in a Live Activity."))
             : .phrases(phrases)
@@ -127,8 +142,7 @@ struct AgentActivityIslandPresentation: Equatable, Sendable {
         let count: Int
     }
 
-    let counts: AgentActivityAttributes.ContentState.Counts
-    /// Statuses with Agents in attention order: Blocked, Done, Working.
+    /// Statuses with Agents in attention order: Blocked, Done, Working, Plan ready.
     let tallies: [Tally]
     let hostName: String?
     /// The Host's short form, only when the catalog has two or more Hosts.
@@ -140,8 +154,7 @@ struct AgentActivityIslandPresentation: Equatable, Sendable {
         hostID: String,
         hostSnapshot: LiveActivityHostSnapshot?
     ) {
-        counts = presentation.counts
-        tallies = presentation.counts.attentionItems.map { Tally(status: $0.status, count: $0.count) }
+        tallies = presentation.attentionItems.map { Tally(status: $0.status, count: $0.count) }
         hasMultipleHosts = (hostSnapshot?.hosts.count ?? 0) >= 2
         if hasMultipleHosts, let label = hostSnapshot?.label(forHostID: hostID), !label.isEmpty {
             hostLabel = label
@@ -152,7 +165,7 @@ struct AgentActivityIslandPresentation: Equatable, Sendable {
     }
 
     var accessibilityLabel: String {
-        var phrases = AgentActivityCopy.countPhrases(counts)
+        var phrases = AgentActivityCopy.countPhrases(tallies)
         if hasMultipleHosts, let hostName { phrases.insert(hostName, at: 0) }
         return phrases.joinedAsPhraseList
     }
@@ -166,7 +179,7 @@ struct AgentActivityIslandPresentation: Equatable, Sendable {
 }
 
 /// The compact island. One status: its symbol left of the camera, its count
-/// right. Two: one per side. Three: Blocked and Done left, Working right.
+/// right. Two: one per side. Three or four: Blocked and Done left, the rest right.
 /// With two or more Hosts the Host letter sits alone on the right and the
 /// statuses gather on the left. Both sides take the wider side's width and
 /// hug the camera; without that, iOS pushes a narrow side to the island's
@@ -331,7 +344,7 @@ struct AgentActivityIslandExpanded: Equatable, Sendable {
         let cards = Array(presentation.agentsInAttentionOrder.prefix(Self.cardLimit))
         self.cards = cards
         total = counts.total
-        summary = counts.attentionItems.compactMap { item in
+        summary = presentation.attentionItems.compactMap { item in
             let left = item.count - cards.filter { $0.status == item.status }.count
             return left > 0 ? .init(status: item.status, count: left) : nil
         }
@@ -413,6 +426,8 @@ enum AgentActivityCopy {
         case "done":
             String(localized: "\(count) done", comment: "Count of a Host's Agents by status, including Live Activity summaries and accessibility labels.")
         case "idle": String(localized: "\(count) idle")
+        case AgentActivityDetails.AgentDetail.planReadyStatus:
+            String(localized: "\(count) plan ready", comment: "Count of a Host's Agents whose plan waits for approval, in Live Activity summaries and accessibility labels.")
         default: "\(count) \(status)"
         }
     }
@@ -423,6 +438,7 @@ enum AgentActivityCopy {
             String(localized: "Needs you", comment: "Live Activity Agent status. The Agent is blocked waiting for the user's input; also used for an Agent error.")
         case "working": String(localized: "Working")
         case "done": String(localized: "Agent status Done", defaultValue: "Done")
+        case AgentActivityDetails.AgentDetail.planReadyStatus: String(localized: "Plan Ready")
         default: status
         }
     }
@@ -435,12 +451,19 @@ enum AgentActivityCopy {
             String(localized: "+\(count) done", comment: "Lock Screen footer count of additional Agents with a result to read.")
         case "working":
             String(localized: "+\(count) working", comment: "Lock Screen footer count of additional Agents still working.")
+        case AgentActivityDetails.AgentDetail.planReadyStatus:
+            String(localized: "+\(count) plan ready", comment: "Lock Screen footer count of additional Agents whose plan waits for approval.")
         default: nil
         }
     }
 
-    static func countPhrases(_ counts: AgentActivityAttributes.ContentState.Counts) -> [String] {
-        counts.chipItems.map { item in
+    /// Spoken in the order Blocked, Working, Done, Plan ready.
+    static func countPhrases(_ tallies: [AgentActivityIslandPresentation.Tally]) -> [String] {
+        let order = ["blocked", "working", "done", AgentActivityDetails.AgentDetail.planReadyStatus]
+        let sorted = tallies.sorted {
+            (order.firstIndex(of: $0.status) ?? order.count) < (order.firstIndex(of: $1.status) ?? order.count)
+        }
+        return sorted.map { item in
             switch item.status {
             case "blocked":
                 String(localized: "\(item.count) needs you", comment: "Live Activity count of Agents waiting for the user's input. Singular: 1 needs you; plural: 2 need you.")
@@ -454,15 +477,6 @@ enum AgentActivityCopy {
 extension AgentActivityAttributes.ContentState.Counts {
     /// Full eligible inventory carried in plaintext.
     var total: Int { working + blocked + done }
-
-    /// Non-zero chips in contract urgency order (blocked, working, done).
-    var chipItems: [(status: String, count: Int)] {
-        var items: [(String, Int)] = []
-        if blocked > 0 { items.append(("blocked", blocked)) }
-        if working > 0 { items.append(("working", working)) }
-        if done > 0 { items.append(("done", done)) }
-        return items
-    }
 
     /// Non-zero counts in attention order: blocked, done, working.
     var attentionItems: [(status: String, count: Int)] {

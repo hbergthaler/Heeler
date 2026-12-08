@@ -28,6 +28,15 @@ configured `status` row field still says "Error", being display text. No count,
 field or status value is added, and the Push Relay neither changes nor needs a
 redeploy.
 
+Plan ready follows the same rule. **A Blocked Agent whose Terminal carries
+`purrness.plan=ready` counts under `blocked` and keeps `"status": "blocked"`,
+with `"plan": "ready"` added to its entry**; the key is omitted otherwise, and
+any other value is ignored. An app that does not know the key reads Blocked.
+Envelope order, relevance and priority treat it as Blocked. A handed-off
+session (`purrness.away`) is sent as `working` (`moving`, `away`) or `blocked`
+(`waiting`, `error`) unless the Agent itself is Blocked. No count is added, and
+the Push Relay does not change.
+
 ## ContentState
 
 Decoded by ActivityKit's default `JSONDecoder` (no date/key strategies).
@@ -83,7 +92,7 @@ Decrypted plaintext (canonical form):
 - `workspace` is the herdr workspace label resolved by `workspace_id`, trimmed
   to ≤80 graphemes and omitted when unavailable. It is additive v1 metadata,
   so older senders remain readable with a kind-only identity. Agent entry key
-  order is `kind` < `name` < `pane` < `rows` < `status` < `title` < `workspace`.
+  order is `kind` < `name` < `pane` < `plan` < `rows` < `status` < `title` < `workspace`.
 - Optional `rows` carries the Agent's rendered Agent List Fields, using this
   device's resolved `live_activity.row_layout`. It contains at most three
   nonempty rows, each an array of plain-text spans:
@@ -124,12 +133,15 @@ Decrypted plaintext (canonical form):
 The widget uses the configured Agent List Fields. When `rows` is absent,
 it uses workspace and friendly Agent kind as the legacy identity. Error
 remains Blocked on the wire and reads "Needs you" on the Lock Screen. A
-configured status field may still say "Error".
+configured status field may still say "Error". The widget takes the listed
+Plan ready entries out of the plaintext Blocked count and shows them as Plan
+ready, last in attention order; counts-only rendering, an entry cut by the cap,
+and an older sender read as Blocked.
 
 ### Lock Screen
 
 The Lock Screen shows up to two linked Agent tiles in attention order
-(Blocked, Done, Working, then other statuses), keeping sender order within
+(Blocked, Done, Working, Plan ready, then other statuses), keeping sender order within
 each status. One tile spans the banner. Each tile uses the status glyph and
 word above a one-line task and byline. The second field row supplies the task
 when present. The first row supplies the byline, with the kind appended when
@@ -143,7 +155,7 @@ The Host's letter tile appears before the name under the same rule as the
 Dynamic Island. The footer counts Agents beyond the tiles by subtracting
 visible tiles from the plaintext count of each status. Positive remainders
 appear in attention order as gray phrases such as "+1 needs you", "+2 done",
-and "+2 working". A stale update fades the tile row to half opacity and adds
+"+2 working", and "+1 plan ready". A stale update fades the tile row to half opacity and adds
 "May be out of date" after the count phrases. When no phrases apply, the
 footer shows the total number of Agents.
 
@@ -161,11 +173,12 @@ follow system appearance on refresh.
 ### Dynamic Island
 
 Compact presentations show every status that has Agents, in attention order
-Blocked, Done, Working, from the full plaintext counts even without decrypted
-details. Blocked and Done are filled circles with a cut-out mark; Working is an
-open ring. One status puts its symbol before the camera and its count after
-it. Two statuses put a symbol and count on each side. Three put Blocked and
-Done before the camera and Working after it. Both sides take the width of the
+Blocked, Done, Working, Plan ready, from the full plaintext counts even without
+decrypted details. Blocked and Done are filled circles with a cut-out mark;
+Plan ready is a filled circle without a mark; Working is an open ring. One
+status puts its symbol before the camera and its count after it. Two statuses
+put a symbol and count on each side. Three put Blocked and Done before the
+camera and Working after it; four add Plan ready after Working. Both sides take the width of the
 wider side and sit against the camera. The size is the first of full (15 pt
 counts), smaller symbols (12.3 pt) and numbers only (15 pt) whose wider side
 fits 58 pt on screens at least 420 pt wide, or 47 pt on narrower ones.
@@ -198,7 +211,7 @@ second as its task, on up to two lines. A Blocked card has a pink-tinted
 fill. A line after the cards counts the Agents without a card by status, as a
 count and status mark per status, then "more". Without Agent
 details, expanded content shows the counts by status without the plus signs
-or "more". When any Agent is Blocked, the Island asks iOS for a Blocked-colored
+or "more". When any Agent is Blocked and not Plan ready, the Island asks iOS for a Blocked-colored
 keyline. Surrounding chrome keeps the Console fallback link.
 Island type sizes cap at `.large` through `islandTypeSize()`. Island inks
 remain Mocha regardless of ambient appearance.

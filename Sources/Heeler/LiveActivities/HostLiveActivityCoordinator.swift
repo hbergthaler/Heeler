@@ -256,9 +256,7 @@ final class HostLiveActivityCoordinator {
                 hasDeviceToken: hasToken,
                 hasNotificationKey: notificationKey(for: hostID) != nil,
                 eligible: hostAgents.compactMap { agent in
-                    let status = agent.agent.status
-                    guard status == .working || status == .blocked || status == .error || status == .done
-                    else { return nil }
+                    guard AgentActivityContentBuilder.wireStatus(of: agent) != nil else { return nil }
                     return EligibleAgentDigest(agent)
                 })
             if lastAgentDigests[hostID] == digest {

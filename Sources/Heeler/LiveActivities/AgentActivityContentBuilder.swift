@@ -25,7 +25,7 @@ enum AgentActivityContentBuilder {
     /// full APNs payload stays under 4096.
     static let maxCiphertextBytes = 2800
 
-    /// Nil when no Agent is working, blocked, or done — the end signal.
+    /// Nil when no Agent's list status is working, blocked, plan ready, or done — the end signal.
     /// `pinnedPaneIDs` is most-recently-pinned first; pins reorder the
     /// eligible list and never change eligibility or counts.
     static func desire(
@@ -34,15 +34,15 @@ enum AgentActivityContentBuilder {
         pinnedPaneIDs: [String] = [],
         layout: AgentRowLayout? = nil
     ) -> AgentActivityDesire? {
-        let eligible = agents.filter { isEligible($0.agent.status) }
+        let eligible = agents.filter { wireStatus(of: $0) != nil }
         guard !eligible.isEmpty else { return nil }
         var working = 0
         var blocked = 0
         var done = 0
         for agent in eligible {
-            switch agent.agent.status {
+            switch wireStatus(of: agent) {
             case .working: working += 1
-            case .blocked, .error: blocked += 1
+            case .blocked: blocked += 1
             case .done: done += 1
             default: break
             }
@@ -114,17 +114,18 @@ enum AgentActivityContentBuilder {
         return content(for: desire, key: key, nonce: nonce)
     }
 
-    private static func isEligible(_ status: AgentStatus) -> Bool {
-        status == .working || status == .blocked || status == .error || status == .done
-    }
-
-    /// The relay and the widget know three statuses, so Error reads as Blocked.
-    private static func wireStatus(_ status: AgentStatus) -> String {
-        status == .error ? AgentStatus.blocked.rawValue : status.rawValue
+    /// The Agent's list status as one of the wire's three; nil hides the Agent.
+    static func wireStatus(of agent: ConsoleAgent) -> AgentStatus? {
+        switch ConsoleAgentStatusFilter(agent) {
+        case .blocked, .planReady: .blocked
+        case .working: .working
+        case .done: .done
+        case .idle, nil: nil
+        }
     }
 
     /// Pinned eligible agents first, by pin-list index (most recent = 0);
-    /// the rest keep status rank then pane-id byte order. Unknown or
+    /// the rest keep wire status rank then pane-id byte order. Unknown or
     /// ineligible pin ids are simply not in `agents`.
     private static func sorted(
         _ agents: [ConsoleAgent], pinnedPaneIDs: [String]
@@ -142,8 +143,8 @@ enum AgentActivityContentBuilder {
             case (nil, nil):
                 break
             }
-            let left = lhs.agent.status.consoleSortBucket
-            let right = rhs.agent.status.consoleSortBucket
+            let left = wireStatus(of: lhs)?.consoleSortBucket ?? .max
+            let right = wireStatus(of: rhs)?.consoleSortBucket ?? .max
             if left != right { return left < right }
             return lhs.agent.paneID.utf8.lexicographicallyPrecedes(rhs.agent.paneID.utf8)
         }
@@ -161,7 +162,9 @@ enum AgentActivityContentBuilder {
             kind: kind,
             name: name?.isEmpty == false ? name : nil,
             workspace: workspace?.isEmpty == false ? workspace : nil,
-            status: wireStatus(agent.agent.status),
+            status: ConsoleAgentStatusFilter(agent) == .planReady
+                ? AgentActivityDetails.AgentDetail.planReadyStatus
+                : (wireStatus(of: agent) ?? agent.agent.status).rawValue,
             title: trimmed.isEmpty ? nil : trimmed,
             rows: layout.map { layout in
                 AgentRowRenderer.render(layout: layout.normalizedForConsole(), agent: agent).map { row in

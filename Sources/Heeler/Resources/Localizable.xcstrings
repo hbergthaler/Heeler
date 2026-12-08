@@ -4994,6 +4994,9 @@
         }
       }
     },
+    "%lld plan ready" : {
+      "comment" : "Count of a Host's Agents whose plan waits for approval, in Live Activity summaries and accessibility labels."
+    },
     "%lld points" : {
       "localizations" : {
         "ja" : {
@@ -5664,6 +5667,9 @@
           }
         }
       }
+    },
+    "+%lld plan ready" : {
+      "comment" : "Lock Screen footer count of additional Agents whose plan waits for approval."
     },
     "+%lld unread" : {
       "localizations" : {
