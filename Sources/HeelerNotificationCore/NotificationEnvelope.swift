@@ -25,11 +25,15 @@ struct NotificationPayload: Sendable, Equatable {
     /// The Agent's launch directory, home shortened to `~` by the Host.
     /// Read by opt-in Detailed alerts (#428). Nil when absent.
     let directory: String?
+    /// A Blocked payload whose purrness plan waits for approval (`plan: ready`).
+    let isPlanReady: Bool
+    /// The purrness workflow step, sent with the plan mark. Nil when absent.
+    let workflow: String?
 
     init(
         paneID: String, agentKind: String, status: AgentStatus, timestamp: Date,
         project: String? = nil, title: String? = nil, tab: String? = nil,
-        directory: String? = nil
+        directory: String? = nil, isPlanReady: Bool = false, workflow: String? = nil
     ) {
         self.paneID = paneID
         self.agentKind = agentKind
@@ -39,6 +43,8 @@ struct NotificationPayload: Sendable, Equatable {
         self.title = title
         self.tab = tab
         self.directory = directory
+        self.isPlanReady = isPlanReady
+        self.workflow = workflow
     }
 }
 
@@ -146,7 +152,9 @@ enum NotificationEnvelope {
             paneID: pane, agentKind: kind, status: AgentStatus(rawValue: status),
             timestamp: Date(timeIntervalSince1970: TimeInterval(timestamp)),
             project: nonEmpty(wire.project), title: nonEmpty(wire.title),
-            tab: nonEmpty(wire.tab), directory: nonEmpty(wire.directory))
+            tab: nonEmpty(wire.tab), directory: nonEmpty(wire.directory),
+            isPlanReady: status == "blocked" && wire.plan == "ready",
+            workflow: nonEmpty(wire.workflow))
     }
 
     private static func nonEmpty(_ text: String?) -> String? {
@@ -166,6 +174,8 @@ enum NotificationEnvelope {
         var title: String?
         var tab: String?
         var directory: String?
+        var plan: String?
+        var workflow: String?
     }
 }
 

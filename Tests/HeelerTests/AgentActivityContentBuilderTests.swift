@@ -338,7 +338,7 @@ struct AgentActivityContentBuilderTests {
     @Test func sharedPinOrderVectorsMatchDesire() throws {
         for vector in LiveActivityVectorFile.shared.valid where !vector.inventory.isEmpty {
             let agents = vector.inventory.map { item in
-                ConsoleAgent(
+                var row = ConsoleAgent(
                     hostID: hostID, hostName: vector.payload.host,
                     agent: Agent(
                         terminalID: "t",
@@ -349,6 +349,8 @@ struct AgentActivityContentBuilderTests {
                         cwd: "/", revision: 1,
                         name: nonEmpty(item.displayAgent) ?? nonEmpty(item.name)),
                     workspaceLabel: nil, repositoryCheckout: nil)
+                row.purrnessState = item.tokens.map(PurrnessState.init(labels:))
+                return row
             }
 
             let desire = try #require(
@@ -362,7 +364,7 @@ struct AgentActivityContentBuilderTests {
                 desire.agents.map(\.paneID) == vector.payload.agents.map(\.pane),
                 "\(vector.name)")
             #expect(
-                desire.agents.map(\.status) == vector.payload.agents.map(\.status),
+                desire.agents.map(\.status) == vector.payload.agents.map(\.detailStatus),
                 "\(vector.name)")
             #expect(
                 desire.agents.map(\.title) == vector.payload.agents.map(\.title),

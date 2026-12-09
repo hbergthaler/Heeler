@@ -64,6 +64,8 @@ struct LiveActivityVectorFile: Decodable, Sendable {
         let displayAgent: String?
         let terminalTitle: String?
         let terminalTitleStripped: String?
+        /// The Terminal's labels, as purrness writes them.
+        let tokens: [String: String]?
 
         enum CodingKeys: String, CodingKey {
             case paneID = "pane_id"
@@ -72,6 +74,7 @@ struct LiveActivityVectorFile: Decodable, Sendable {
             case displayAgent = "display_agent"
             case terminalTitle = "terminal_title"
             case terminalTitleStripped = "terminal_title_stripped"
+            case tokens
         }
     }
 
@@ -85,9 +88,15 @@ struct LiveActivityVectorFile: Decodable, Sendable {
         let kind: String
         let name: String?
         let status: String
+        let plan: String?
         let title: String?
         let workspace: String?
         let rows: [[AgentActivityDetails.Field]]?
+
+        /// The status as `AgentActivityDetails` holds it: `plan_ready` for a Blocked entry with its plan mark.
+        var detailStatus: String {
+            status == "blocked" && plan == "ready" ? AgentActivityDetails.AgentDetail.planReadyStatus : status
+        }
     }
 
     struct Invalid: Decodable, Sendable, CustomStringConvertible {

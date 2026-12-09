@@ -64,6 +64,22 @@ struct AgentNotificationRendererTests {
         #expect(alert.body == "Error")
     }
 
+    /// A Blocked Agent whose purrness plan waits reads Plan Ready with its workflow step, Detailed or not.
+    @Test func aReadyPlanReadsPlanReadyWithItsWorkflow() throws {
+        let vector = try Self.vector(
+            named: "a ready plan on a herdr-core Terminal, sent as Blocked with its plan mark and workflow")
+        let record = try Self.record(forVector: vector, named: "box")
+        let expected = AgentNotificationAlert(title: "Plan Ready", body: "Plan feature ▶ approval")
+
+        #expect(AgentNotificationRenderer.alert(userInfo: ["envelope": vector.envelope], keys: [record]) == expected)
+        #expect(
+            AgentNotificationRenderer.alert(
+                userInfo: ["envelope": vector.envelope], keys: [record], detailed: { _ in true }) == expected)
+        #expect(
+            AgentNotificationRenderer.planReadyAlert(workspace: "Heeler", agentKind: "pi", workflow: nil).body
+                == "Heeler · Pi")
+    }
+
     /// The Host is the same machine on every notification and would spend the
     /// whole title on an address; it must never reach the alert.
     @Test func neverNamesTheHost() throws {

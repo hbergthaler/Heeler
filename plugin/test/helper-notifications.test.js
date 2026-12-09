@@ -29,6 +29,7 @@ const TOKEN_C = "c".repeat(64);
 
 const CLAUDE = { pid: 4242, name: "claude", argv: ["claude"], cwd: "/work/app" };
 const SHELL = { pid: 4243, name: "zsh", argv: ["-zsh"], cwd: "/work/app" };
+const PI = { pid: 4244, name: "pi", argv: ["pi"], cwd: "/work/app" };
 
 let root;
 let directory;
@@ -136,6 +137,12 @@ function send(core, type, terminal, data) {
 const status = (core, terminal, state, app = "claude-code") =>
   send(core, "status", terminal, { status: state === null ? null : { state, app }, records: {}, reported: true });
 
+/** A Pi Agent carrying purrness's `labels`. */
+const piAgent = (address, labels = {}) =>
+  agent(address, { foreground: PI, status: { state: "idle", app: "pi" }, labels });
+
+const labels = (core, terminal, values) => send(core, "labels", terminal, { labels: values });
+
 /** Working to Done as the core sends it: the count moves, then status, then turn. */
 function finishTurn(core, terminal, turn) {
   status(core, terminal, "done");
@@ -181,12 +188,20 @@ suite("the Helper's sealing", () => {
   const vectors = JSON.parse(readFileSync(new URL("../test-vectors/notification-payload-v1.json", import.meta.url), "utf8"));
   const errors = vectors.valid.filter((vector) => vector.payload.status === "error");
 
+  const reseal = (vector) => {
+    const nonce = Buffer.from(JSON.parse(vector.envelope).n, "base64url");
+    return encryptNotificationEnvelope(vector.payload, Buffer.from(vector.key, "base64url"), { nonce });
+  };
+
   test("reproduces the shared Error case byte for byte", () => {
     assert.equal(errors.length, 1);
-    for (const vector of errors) {
-      const nonce = Buffer.from(JSON.parse(vector.envelope).n, "base64url");
-      assert.equal(encryptNotificationEnvelope(vector.payload, Buffer.from(vector.key, "base64url"), { nonce }), vector.envelope);
-    }
+    for (const vector of errors) assert.equal(reseal(vector), vector.envelope);
+  });
+
+  test("reproduces the shared Plan ready case byte for byte", () => {
+    const plans = vectors.valid.filter((vector) => vector.payload.plan === "ready");
+    assert.equal(plans.length, 1);
+    for (const vector of plans) assert.equal(reseal(vector), vector.envelope);
   });
 });
 
@@ -1084,5 +1099,89 @@ suite("what the Helper keeps", () => {
     await waitFor(() => existsSync(kept), "the memory file");
     assert.equal(statSync(kept).mode & 0o777, 0o600);
     assert.equal(statSync(join(directory, "state", "notify")).mode & 0o777, 0o700);
+  });
+});
+
+suite("a purrness session", () => {
+  const WORKFLOW = "Plan feature ▶ approval";
+  const piStatus = (core, terminal, state) => status(core, terminal, state, "pi");
+
+  test("a ready plan goes out under the Blocked trigger with its plan mark and workflow", async () => {
+    register(entry(KEY_A, TOKEN_A), entry(KEY_B, TOKEN_B, { blocked: false }));
+    const core = await connected([piAgent("t1", { "purrness.plan": "ready", "purrness.workflow": WORKFLOW })]);
+
+    piStatus(core, "t1", "working");
+    piStatus(core, "t1", "blocked");
+    await waitFor(() => sentTo(KEY_A, "t1").length === 1, "the Plan ready");
+    await settled(core);
+
+    const payload = open(sentTo(KEY_A, "t1")[0].envelope, KEY_A);
+    assert.equal(payload.kind, "pi");
+    assert.equal(payload.status, "blocked");
+    assert.equal(payload.plan, "ready");
+    assert.equal(payload.workflow, WORKFLOW);
+    assert.equal(sentTo(KEY_B, "t1").length, 0);
+  });
+
+  test("a plan label after Blocked was sent is one more notification, and another label none", async () => {
+    register(entry(KEY_A, TOKEN_A));
+    const core = await connected([piAgent("t1")]);
+
+    piStatus(core, "t1", "working");
+    piStatus(core, "t1", "blocked");
+    await waitFor(() => sentTo(KEY_A, "t1").length === 1, "the Blocked");
+    labels(core, "t1", { "purrness.plan": "ready" });
+    await waitFor(() => sentTo(KEY_A, "t1").length === 2, "the Plan ready");
+    labels(core, "t1", { "purrness.plan": "ready", "purrness.context": "40%" });
+    await settled(core);
+
+    const [first, second] = sentTo(KEY_A, "t1").map((body) => open(body.envelope, KEY_A));
+    assert.equal(first.plan, undefined);
+    assert.equal(second.plan, "ready");
+    assert.equal(sentTo(KEY_A, "t1").length, 2);
+  });
+
+  test("the plan label going while still Blocked is a new plain Blocked", async () => {
+    register(entry(KEY_A, TOKEN_A));
+    const core = await connected([piAgent("t1", { "purrness.plan": "ready" })]);
+
+    piStatus(core, "t1", "working");
+    piStatus(core, "t1", "blocked");
+    await waitFor(() => sentTo(KEY_A, "t1").length === 1, "the Plan ready");
+    labels(core, "t1", {});
+    await waitFor(() => sentTo(KEY_A, "t1").length === 2, "the Blocked");
+
+    const second = open(sentTo(KEY_A, "t1")[1].envelope, KEY_A);
+    assert.equal(second.status, "blocked");
+    assert.equal(second.plan, undefined);
+  });
+
+  test("a Claude Code Agent on a Terminal carrying the plan label is plain Blocked", async () => {
+    register(entry(KEY_A, TOKEN_A));
+    const core = await connected([agent("t1", { labels: { "purrness.plan": "ready", "purrness.workflow": WORKFLOW } })]);
+
+    status(core, "t1", "working");
+    status(core, "t1", "blocked");
+    await waitFor(() => sentTo(KEY_A, "t1").length === 1, "the Blocked");
+
+    const payload = open(sentTo(KEY_A, "t1")[0].envelope, KEY_A);
+    assert.equal(payload.status, "blocked");
+    assert.equal(payload.plan, undefined);
+    assert.equal(payload.workflow, undefined);
+  });
+
+  test("a turn that ends while handed off sends no Done until the handoff label goes", async () => {
+    register(entry(KEY_A, TOKEN_A));
+    const core = await connected([piAgent("t1", { "purrness.away": "moving:spark" })]);
+
+    piStatus(core, "t1", "working");
+    piStatus(core, "t1", "done");
+    send(core, "turn", "t1", { turn: 1, state: "done" });
+    await settled(core);
+    assert.equal(sentTo(KEY_A, "t1").length, 0);
+
+    labels(core, "t1", {});
+    await waitFor(() => sentTo(KEY_A, "t1").length === 1, "the Done");
+    assert.equal(open(sentTo(KEY_A, "t1")[0].envelope, KEY_A).status, "done");
   });
 });

@@ -1,5 +1,5 @@
 {
-  "version": "0.5.17",
+  "version": "0.5.18",
   "files": [
     {
       "path": "core/agent-rule.js",
@@ -31,7 +31,7 @@
     },
     {
       "path": "core/turn-fold.js",
-      "sha256": "677d51f574ced2b1fcec674f61cee6c81fd60853385f4cc18e5f1853d792231b"
+      "sha256": "97a6b76f14d7f92fe2c81ac5a1a79ee8bb7ff6b84e84509ac7bf0122a99927a5"
     },
     {
       "path": "core/turn-state.js",
@@ -63,11 +63,11 @@
     },
     {
       "path": "notifications/activity.js",
-      "sha256": "0a89f18e7b285d39716fdc74a18e47ac499bc68dc36c37e89b07332d56c27e7a"
+      "sha256": "1bc374bef1c4a8dc5e29f5f52b711b828c66894e7e319004550637fad100b7d3"
     },
     {
       "path": "notifications/notifier.js",
-      "sha256": "3667d0e51fdf8dd520fe15590897d1ef0f829836e3c225c0c22c7ac70bc6c36f"
+      "sha256": "4f381f5e67d8196584685576532afe8e844eaa42e9e517dfcb7929c7fdaefe95"
     },
     {
       "path": "notifications/seen-marks.js",
@@ -99,7 +99,7 @@
     },
     {
       "path": "shared/activity-envelope.js",
-      "sha256": "5744f5f3bb68c948123bb8742dfa5e6b7526873341157070105ae64844ecded0"
+      "sha256": "2925961c3134882927ee68e3f3021a45f2abd1abe2f8532d36b749eb475c49b4"
     },
     {
       "path": "shared/activity-rows.js",
@@ -107,7 +107,7 @@
     },
     {
       "path": "shared/activity-state.js",
-      "sha256": "9e6fc10bacccd383edf55ccc2f4c64b39f52c2dad2fa2a462f0910e730944ae0"
+      "sha256": "e5e265ba0a08809cccef6787b9eb410d55ef9f0f0bc0b1a54b6050681f834909"
     },
     {
       "path": "shared/delivery/activity-seal.js",
@@ -131,7 +131,7 @@
     },
     {
       "path": "shared/notification-envelope.js",
-      "sha256": "4ef9dafd56f2df5631dcc706b95d2fa68356fc7131e86537246cbbc89e278996"
+      "sha256": "9b819ae2c77cc4042a6129fbab7458cd69bb2cc93c314874d6b75601c7af000a"
     },
     {
       "path": "shared/seal-envelope.js",
@@ -307,7 +307,7 @@
     },
     {
       "path": "version.json",
-      "sha256": "eef1fdf0ff8b8c05abe6f524c9f07a2af35a7e5b625d648a27ab922b1f876d65"
+      "sha256": "22cebb4dffc1d456b85857effe6875f8c5ab3cf09136bc4fb4d48e2dba076b46"
     }
   ]
 }

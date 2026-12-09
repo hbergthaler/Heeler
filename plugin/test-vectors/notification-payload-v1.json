@@ -1,5 +1,5 @@
 {
-  "description": "Shared notification envelope v1 test vectors (ADR 0008). Single source of truth for the encrypted Agent Notification payload, consumed by both the Node plugin tests (encrypt direction) and the Swift app tests (decrypt direction). Envelopes were generated with raw AES-256-GCM calls, independent of both implementations, and resealed the same way when `paneId` values were updated to observed-family herdr identifiers (opaque alphanumeric `w…:p…` strings, uppercase included — not tmux-style `%N`). `key` is the 32-byte Notification Key and `keyId` its derived id, both unpadded base64url. `envelope` is the exact canonical envelope string; non-`decodeOnly` valid vectors must be reproduced byte-for-byte by the encrypt side. `decodeOnly: true` marks envelopes that must decrypt to `payload` but are not a canonical encoding of it. `project` and `title` are the optional display fields, omitted from the plaintext when absent. Invalid vectors must fail decryption with the given typed error.",
+  "description": "Shared notification envelope v1 test vectors (ADR 0008). Single source of truth for the encrypted Agent Notification payload, consumed by both the Node plugin tests (encrypt direction) and the Swift app tests (decrypt direction). Envelopes were generated with raw AES-256-GCM calls, independent of both implementations, and resealed the same way when `paneId` values were updated to observed-family herdr identifiers (opaque alphanumeric `w…:p…` strings, uppercase included — not tmux-style `%N`). `key` is the 32-byte Notification Key and `keyId` its derived id, both unpadded base64url. `envelope` is the exact canonical envelope string; non-`decodeOnly` valid vectors must be reproduced byte-for-byte by the encrypt side. `decodeOnly: true` marks envelopes that must decrypt to `payload` but are not a canonical encoding of it. `project` and `title` are the optional display fields, omitted from the plaintext when absent. `plan` (`ready` on a blocked payload whose purrness plan waits) and `workflow` (the purrness workflow step, display only) follow them in the plaintext, also omitted when absent. Invalid vectors must fail decryption with the given typed error.",
   "valid": [
     {
       "name": "blocked claude agent",
@@ -103,6 +103,21 @@
         "agentKind": "claude",
         "status": "blocked",
         "timestamp": 1753305600
+      }
+    },
+    {
+      "name": "a ready plan on a herdr-core Terminal, sent as Blocked with its plan mark and workflow",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "keyId": "Yw3NKWbEM2Y",
+      "envelope": "{\"v\":1,\"kid\":\"Yw3NKWbEM2Y\",\"n\":\"UFFSU1RVVldYWVpb\",\"ct\":\"6QVGFYo1m9x-wg9H4cPovI1L39EAAfMACKuTr5E04Adz1ai_B0nw3wy-x7L39or16xpBIBwqYl2v9tQojbl2_VoPv-6ryTU5R5KIauxkZmH3kf5p1swkHpUaKbg8PK5xyNYxpDaThgctDGmeCwguOIMxZWG1KCSxcnruHN3n4-i42Oo9fab1vk5rKJJ57w6FSuEJW8E\"}",
+      "payload": {
+        "paneId": "t2",
+        "agentKind": "pi",
+        "status": "blocked",
+        "timestamp": 1796700000,
+        "project": "Heeler",
+        "plan": "ready",
+        "workflow": "Plan feature ▶ approval"
       }
     }
   ],

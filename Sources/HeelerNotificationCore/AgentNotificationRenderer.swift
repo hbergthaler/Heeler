@@ -25,6 +25,10 @@ enum AgentNotificationRenderer {
     ) -> AgentNotificationAlert {
         guard let (record, payload) = NotificationEnvelope.open(userInfo: userInfo, keys: keys)
         else { return fallback }
+        if payload.isPlanReady {
+            return planReadyAlert(
+                workspace: payload.project, agentKind: payload.agentKind, workflow: payload.workflow)
+        }
         if detailed(record.hostID) {
             return detailedAlert(payload: payload)
         }
@@ -68,6 +72,15 @@ enum AgentNotificationRenderer {
         return AgentNotificationAlert(
             title: AgentNotificationIdentity.title(workspace: workspace, kind: agentKind),
             body: body(for: status))
+    }
+
+    /// A Blocked Agent whose purrness plan waits: the workflow step, or the usual identity line without one.
+    static func planReadyAlert(
+        workspace: String?, agentKind: String, workflow: String?
+    ) -> AgentNotificationAlert {
+        AgentNotificationAlert(
+            title: String(localized: "Plan Ready"),
+            body: workflow ?? AgentNotificationIdentity.title(workspace: workspace, kind: agentKind))
     }
 
     /// Opt-in Detailed alert wording (#428): workspace and tab in the title,

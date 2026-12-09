@@ -141,6 +141,18 @@ const lastTo = (token) => updatesTo(token).at(-1);
 const opened = (body, key) => decryptActivityEnvelope(body.envelope, key);
 const quiet = () => new Promise((done) => setTimeout(done, DEBOUNCE_MS * 4));
 
+/** A shared vector's inventory entry as the core reports its Terminal. */
+const vectorTerminal = (item) =>
+  agent(item.pane_id, {
+    cwd: "",
+    title: "",
+    foreground: { pid: 8, name: item.agent, argv: [item.agent], cwd: "" },
+    status: { state: item.agent_status, app: APP_OF_KIND[item.agent] },
+    // A Done at first sight is a report at a count above zero.
+    turn: item.agent_status === "done" ? 1 : 0,
+    labels: item.tokens,
+  });
+
 /** Waits for `token` to have been sent `count` pushes. */
 const pushes = (token, count) => waitFor(() => updatesTo(token).length >= count, `${count} pushes to the token`);
 
@@ -190,18 +202,8 @@ suite("an update to a registered activity token", () => {
     assert.ok(vector, "the shared vectors hold an Error case");
     const key = Buffer.from(vector.key, "base64url");
     register(entry(key, ALERT_A, ACTIVITY_A));
-    const terminals = vector.inventory.map((item) =>
-      agent(item.pane_id, {
-        cwd: "",
-        title: "",
-        foreground: { pid: 8, name: item.agent, argv: [item.agent], cwd: "" },
-        status: { state: item.agent_status, app: APP_OF_KIND[item.agent] },
-        // A Done at first sight is a report at a count above zero.
-        turn: item.agent_status === "done" ? 1 : 0,
-      }),
-    );
 
-    await connected(terminals);
+    await connected(vector.inventory.map(vectorTerminal));
     await pushes(ACTIVITY_A, 1);
 
     const body = lastTo(ACTIVITY_A);
@@ -724,5 +726,53 @@ suite("what the Helper keeps", () => {
     register();
     await nextCore.stop();
     await waitFor(() => !existsSync(kept), "the memory file to go");
+  });
+});
+
+suite("a purrness session", () => {
+  const PI = { pid: 9, name: "pi", argv: ["pi"], cwd: "/work/app" };
+  const piAgent = (address, state, labels = {}) => agent(address, { foreground: PI, status: { state, app: "pi" }, labels });
+  const labels = (core, terminal, values) => send(core, "labels", terminal, { labels: values });
+
+  test("reproduces the shared vector's ready plan and handed-off sessions", async () => {
+    const vector = contentVectors.valid.find((candidate) => candidate.payload.agents.some((item) => item.plan === "ready"));
+    assert.ok(vector, "the shared vectors hold a Plan ready case");
+    const key = Buffer.from(vector.key, "base64url");
+    register(entry(key, ALERT_A, ACTIVITY_A));
+
+    await connected(vector.inventory.map(vectorTerminal));
+    await pushes(ACTIVITY_A, 1);
+
+    const body = lastTo(ACTIVITY_A);
+    assert.deepEqual(body.counts, vector.counts);
+    assert.equal(JSON.stringify(opened(body, key)), JSON.stringify(vector.payload));
+    assert.equal(body.priority, 10);
+  });
+
+  test("a plan label on a Blocked Pi is one more update, and another label none", async () => {
+    register(entry(KEY_A, ALERT_A, ACTIVITY_A));
+    const core = await connected([piAgent("t1", "blocked")]);
+    await pushes(ACTIVITY_A, 1);
+
+    labels(core, "t1", { "purrness.plan": "ready" });
+    await pushes(ACTIVITY_A, 2);
+    assert.equal(lastTo(ACTIVITY_A).priority, 5);
+    assert.equal(opened(lastTo(ACTIVITY_A), KEY_A).agents[0].plan, "ready");
+
+    labels(core, "t1", { "purrness.plan": "ready", "purrness.context": "40%" });
+    await quiet();
+    assert.equal(updatesTo(ACTIVITY_A).length, 2);
+  });
+
+  test("an idle Pi handed off reads Working until the label goes", async () => {
+    register(entry(KEY_A, ALERT_A, ACTIVITY_A));
+    const core = await connected([piAgent("t1", "idle", { "purrness.away": "moving:spark" })]);
+    await pushes(ACTIVITY_A, 1);
+    assert.equal(lastTo(ACTIVITY_A).event, "update");
+    assert.deepEqual(lastTo(ACTIVITY_A).counts, { working: 1, blocked: 0, done: 0 });
+
+    labels(core, "t1", {});
+    await pushes(ACTIVITY_A, 2);
+    assert.equal(lastTo(ACTIVITY_A).event, "end");
   });
 });

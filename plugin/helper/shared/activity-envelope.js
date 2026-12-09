@@ -56,6 +56,7 @@ export function canonicalActivityPlaintext(plaintext) {
         entry.name = agent.name;
       }
       entry.pane = agent.pane;
+      if (agent.plan === "ready") entry.plan = "ready";
       if (Array.isArray(agent.rows)) {
         entry.rows = agent.rows.map((row) => row.map((span) => {
           const field = {};

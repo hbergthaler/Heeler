@@ -2,14 +2,15 @@
 // Helper folds the same way, so a notification and a Live Activity count one Agent's
 // turn alike.
 
+import { purrnessMarks } from "../shared/activity-state.js";
 import { agentIn, normalizedProgramState } from "./agent-rule.js";
 
 /**
  * Events that can change what an Agent reads as. Size and the like cannot. A title can
  * only on native Windows, which runs no Helper (ADR 0033), so a program's frequent
- * retitling stays out.
+ * retitling stays out. A label counts for purrness's plan and handoff marks.
  */
-export const AGENT_EVENTS = new Set(["created", "restarted", "foreground", "status", "turn", "lost", "finished"]);
+export const AGENT_EVENTS = new Set(["created", "restarted", "foreground", "status", "turn", "labels", "lost", "finished"]);
 
 const statusWord = (record) => {
   const status = record.status;
@@ -46,5 +47,14 @@ export function foldEvent(turns, event, record) {
  */
 export function decisionSignature(record, turns) {
   const agent = agentIn(record);
-  return JSON.stringify([agent?.kind ?? null, agent?.status ?? null, turnCount(record), turns.ended?.turn ?? null, turns.ended?.word ?? null]);
+  const marks = purrnessMarks(agent?.kind, record.labels);
+  return JSON.stringify([
+    agent?.kind ?? null,
+    agent?.status ?? null,
+    turnCount(record),
+    turns.ended?.turn ?? null,
+    turns.ended?.word ?? null,
+    marks.planReady,
+    marks.awayStatus,
+  ]);
 }

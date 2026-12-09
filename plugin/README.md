@@ -526,6 +526,8 @@ plaintext is compact JSON:
 | `title`  | string  | Optional, display only: the Agent's terminal title with status glyphs stripped — what it is working on. Same absence and length rules as `project`. |
 | `tab`    | string  | Optional, display only: the label of the tab the Agent runs in, sent only when it tells tabs apart (the Live Activity `tab` field rule). Same absence and length rules as `project`. |
 | `directory` | string | Optional, display only: the Agent's launch directory (herdr's `cwd`), with the Host user's home shortened to `~`. Same absence and length rules as `project`. |
+| `plan`   | string  | Optional: `ready` on a `blocked` payload whose purrness plan waits for approval. Any other value is ignored; an app that does not know the key reads Blocked. |
+| `workflow` | string | Optional, display only: the purrness workflow step, sent with `plan`. Same absence and length rules as `project`. |
 
 A plaintext that is not JSON or violates these rules is rejected
 (`bad_payload`). Every rejection is a typed error on the app side; the

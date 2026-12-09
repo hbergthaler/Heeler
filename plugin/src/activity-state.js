@@ -15,6 +15,26 @@ import { forDisplay, optionalText } from "./display-text.js";
 export const ELIGIBLE_STATUSES = new Set(["working", "blocked", "error", "done"]);
 const STATUS_RANK = { blocked: 0, done: 1, working: 2 };
 const AGENT_CAP = 5;
+const PLAN_READY = "plan_ready";
+const LABEL_MAX_CODE_POINTS = 80;
+const AWAY_STATUSES = { moving: "working", away: "working", waiting: "blocked", error: "blocked" };
+
+const labelValue = (labels, key) => {
+  const value = labels[key];
+  return typeof value === "string" && value !== "" && [...value].length <= LABEL_MAX_CODE_POINTS ? value : null;
+};
+
+/** purrness's plan and handoff marks on a Pi Agent's labels, as the app's `PurrnessState` and `ConsoleAgentStatusFilter` read them. */
+export function purrnessMarks(kind, labels) {
+  if (kind !== "pi" || typeof labels !== "object" || labels === null) return { planReady: false, awayStatus: null };
+  const away = labelValue(labels, "purrness.away");
+  const colon = away === null ? -1 : away.indexOf(":");
+  const awayState = colon > 0 && colon < away.length - 1 ? away.slice(0, colon) : null;
+  return {
+    planReady: labelValue(labels, "purrness.plan") === "ready",
+    awayStatus: awayState !== null && Object.hasOwn(AWAY_STATUSES, awayState) ? AWAY_STATUSES[awayState] : null,
+  };
+}
 
 /**
  * Short hostname: first DNS label of `os.hostname()`, trimmed to the display
@@ -36,7 +56,7 @@ export function eligibleStatusMap(agents) {
   for (const agent of Array.isArray(agents) ? agents : []) {
     const parsed = parseEligible(agent);
     if (parsed === null) continue;
-    map[parsed.pane] = parsed.status;
+    map[parsed.pane] = parsed.plan ? PLAN_READY : parsed.status;
   }
   return map;
 }
@@ -56,8 +76,9 @@ export function sameStatusMap(left, right) {
  */
 export function hasNewlyBlocked(current, previous) {
   const prev = previous ?? {};
+  const isBlocked = (value) => value === "blocked" || value === PLAN_READY;
   for (const [pane, status] of Object.entries(current ?? {})) {
-    if (status === "blocked" && prev[pane] !== "blocked") return true;
+    if (isBlocked(status) && !isBlocked(prev[pane])) return true;
   }
   return false;
 }
@@ -131,6 +152,7 @@ export function buildActivityState({
     wire.kind = optionalText(entry.agent.agent) ?? "unknown";
     if (name !== null) wire.name = name;
     wire.pane = entry.pane;
+    if (entry.plan) wire.plan = "ready";
     const rows = renderActivityRows(layout, entry.agent, { hostName: rowHostName ?? host, workspaceLabels, tabs, panes });
     if (rows !== null) wire.rows = rows;
     wire.status = entry.status;
@@ -153,8 +175,12 @@ export function buildActivityState({
 function parseEligible(agent) {
   if (typeof agent !== "object" || agent === null) return null;
   const pane = typeof agent.pane_id === "string" ? agent.pane_id : "";
-  const status = typeof agent.agent_status === "string" ? agent.agent_status.toLowerCase() : "";
-  if (pane.length === 0 || !ELIGIBLE_STATUSES.has(status)) return null;
+  const raw = typeof agent.agent_status === "string" ? agent.agent_status.toLowerCase() : "";
+  if (pane.length === 0) return null;
+  const marks = purrnessMarks(agent.agent, agent.tokens);
+  if (raw === "blocked") return { agent, pane, status: raw, plan: marks.planReady };
+  if (marks.awayStatus !== null) return { agent, pane, status: marks.awayStatus, plan: false };
+  if (!ELIGIBLE_STATUSES.has(raw)) return null;
   // The relay and the widget know three statuses, so Error reads as Blocked here.
-  return { agent, pane, status: status === "error" ? "blocked" : status };
+  return { agent, pane, status: raw === "error" ? "blocked" : raw, plan: false };
 }

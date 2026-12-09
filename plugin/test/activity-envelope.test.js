@@ -24,6 +24,7 @@ function openedFields(payload) {
     agents: payload.agents.map((agent) => {
       const entry = { kind: agent.kind, pane: agent.pane, status: agent.status };
       if (typeof agent.name === "string" && agent.name.length > 0) entry.name = agent.name;
+      if (agent.plan === "ready") entry.plan = agent.plan;
       if (Array.isArray(agent.rows)) entry.rows = agent.rows;
       if (typeof agent.title === "string" && agent.title.length > 0) entry.title = agent.title;
       if (typeof agent.workspace === "string" && agent.workspace.length > 0) {
@@ -89,6 +90,15 @@ suite("encryptActivityEnvelope", () => {
     assert.notEqual(first.n, second.n);
     assert.notEqual(first.ct, second.ct);
     assert.equal(first.kid, activityKeyId(key));
+  });
+
+  test("seals only a ready plan mark", () => {
+    const nonce = Buffer.alloc(12);
+    const withPlan = (plan) => ({ ...plaintext, agents: [{ ...plaintext.agents[0], status: "blocked", plan }] });
+    const baseline = encryptActivityEnvelope(withPlan(undefined), key, { nonce });
+    assert.equal(encryptActivityEnvelope(withPlan("draft"), key, { nonce }), baseline);
+    const ready = decryptActivityEnvelope(encryptActivityEnvelope(withPlan("ready"), key, { nonce }), key);
+    assert.equal(ready.agents[0].plan, "ready");
   });
 
   test("rejects a key that is not 32 bytes", () => {

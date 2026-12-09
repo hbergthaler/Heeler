@@ -20,6 +20,7 @@ import { normalizeSessionName } from "../core/session-name.js";
 import { AGENT_EVENTS, decisionSignature, foldEvent, foldRecord } from "../core/turn-fold.js";
 import { TurnState } from "../core/turn-state.js";
 import { strippedSidebarTitle } from "../shared/activity-rows.js";
+import { purrnessMarks } from "../shared/activity-state.js";
 import { collapseKeyFor, sendAlertPush } from "../shared/delivery/push.js";
 import { pruneAlertTokens, readAlertDevices, registeredSessions } from "../shared/delivery/registrations.js";
 import { forDisplay } from "../shared/display-text.js";
@@ -172,6 +173,8 @@ function createNotifier({
       timestamp: Math.floor(Date.now() / 1000),
       project: forDisplay(inspected.project),
       title: forDisplay(inspected.title),
+      plan: inspected.plan,
+      workflow: forDisplay(inspected.workflow),
     };
     const gone = [];
     const failed = [];
@@ -241,7 +244,7 @@ function createNotifier({
       terminal.notified = null;
       terminal.unsentStatus = [];
       const ended = terminal.turns.ended;
-      if (inspected?.status === "idle" && ended !== null) {
+      if (inspected?.status === "idle" && !inspected.away && ended !== null) {
         const stillDone = (device) =>
           terminal.turns.isDoneFor(readSeenMark(directory, notificationKeyId(device.key), memory.core, address));
         if (!sameMark(terminal.notifiedTurn, ended)) {
@@ -375,15 +378,23 @@ export function notificationListener({ directory, log = () => {}, retryTimers = 
     inspectItem(record) {
       const agent = agentIn(record);
       if (agent === null) return null;
+      const marks = purrnessMarks(agent.kind, record.labels);
       const attention = ATTENTION_STATUSES.has(agent.status) ? agent.status : null;
-      return {
+      const inspected = {
         kind: agent.kind,
         status: agent.status,
         attention,
         wireAttention: attention,
         project: typeof record.cwd === "string" && record.cwd !== "" ? basename(record.cwd) : null,
         title: strippedSidebarTitle(record.title),
+        away: marks.awayStatus !== null,
       };
+      if (attention === "blocked" && marks.planReady) {
+        inspected.attention = "plan_ready";
+        inspected.plan = "ready";
+        inspected.workflow = record.labels["purrness.workflow"];
+      }
+      return inspected;
     },
     retryTimers,
   });
@@ -424,8 +435,10 @@ export function notificationListener({ directory, log = () => {}, retryTimers = 
         memory.terminals.set(event.terminal, terminal);
       }
       foldEvent(terminal.turns, event, record);
-      notifier.remember(session, memory);
       const signature = decisionSignature(record, terminal.turns);
+      // purrness relabels a working Terminal about once a second.
+      if (event.type === "labels" && signature === terminal.signature) return;
+      notifier.remember(session, memory);
       const isWaitingForThis = terminal.timer !== null && signature === terminal.signature;
       terminal.signature = signature;
       if (!isWaitingForThis) notifier.decideLater(session, memory, event.terminal);

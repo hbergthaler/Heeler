@@ -8,6 +8,7 @@ import {
   eligibleStatusMap,
   hasNewlyBlocked,
   parsePinnedPaneIds,
+  purrnessMarks,
   sameStatusMap,
 } from "../src/activity-state.js";
 
@@ -330,5 +331,56 @@ suite("an Error agent", () => {
     });
     assert.equal(plaintextObject.agents[0].status, "blocked");
     assert.deepEqual(plaintextObject.agents[0].rows, [[{ text: "Error" }]]);
+  });
+});
+
+suite("a purrness session", () => {
+  const pi = (pane, status, tokens) => agent(pane, status, { agent: "pi", tokens });
+
+  test("purrnessMarks reads the plan and each handoff state of a Pi Agent", () => {
+    assert.deepEqual(purrnessMarks("pi", { "purrness.plan": "ready" }), { planReady: true, awayStatus: null });
+    assert.deepEqual(purrnessMarks("pi", { "purrness.plan": "done" }), { planReady: false, awayStatus: null });
+    for (const [state, status] of [["moving", "working"], ["away", "working"], ["waiting", "blocked"], ["error", "blocked"]]) {
+      assert.equal(purrnessMarks("pi", { "purrness.away": `${state}:spark` }).awayStatus, status);
+    }
+  });
+
+  test("purrnessMarks reads no mark from a malformed label or another kind", () => {
+    for (const away of ["away", ":spark", "gone:spark", "away:", `away:${"s".repeat(76)}`]) {
+      assert.equal(purrnessMarks("pi", { "purrness.away": away }).awayStatus, null, away);
+    }
+    assert.deepEqual(purrnessMarks("codex", { "purrness.plan": "ready", "purrness.away": "moving:spark" }), {
+      planReady: false,
+      awayStatus: null,
+    });
+  });
+
+  test("eligibleStatusMap gives a ready plan its own value and a handoff its status", () => {
+    assert.deepEqual(
+      eligibleStatusMap([
+        pi("t1", "blocked", { "purrness.plan": "ready" }),
+        pi("t2", "idle", { "purrness.away": "moving:spark" }),
+        pi("t3", "error", { "purrness.away": "moving:spark" }),
+        pi("t4", "blocked", { "purrness.away": "away:spark" }),
+      ]),
+      { t1: "plan_ready", t2: "working", t3: "working", t4: "blocked" },
+    );
+  });
+
+  test("hasNewlyBlocked counts a ready plan as Blocked", () => {
+    assert.equal(hasNewlyBlocked({ t1: "plan_ready" }, { t1: "working" }), true);
+    assert.equal(hasNewlyBlocked({ t1: "plan_ready" }, { t1: "blocked" }), false);
+    assert.equal(hasNewlyBlocked({ t1: "blocked" }, { t1: "plan_ready" }), false);
+  });
+
+  test("buildActivityState marks only a Blocked Pi Agent's plan", () => {
+    const { plaintextObject } = buildActivityState({
+      agents: [
+        agent("t1", "blocked", { agent: "codex", tokens: { "purrness.plan": "ready" } }),
+        pi("t2", "working", { "purrness.plan": "ready" }),
+      ],
+      hostName: "studio",
+    });
+    assert.deepEqual(plaintextObject.agents.map((entry) => entry.plan), [undefined, undefined]);
   });
 });

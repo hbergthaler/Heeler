@@ -34,8 +34,11 @@ with `"plan": "ready"` added to its entry**; the key is omitted otherwise, and
 any other value is ignored. An app that does not know the key reads Blocked.
 Envelope order, relevance and priority treat it as Blocked. A handed-off
 session (`purrness.away`) is sent as `working` (`moving`, `away`) or `blocked`
-(`waiting`, `error`) unless the Agent itself is Blocked. No count is added, and
-the Push Relay does not change.
+(`waiting`, `error`) unless the Agent itself is Blocked; this mapping comes
+before eligibility, so a handed-off idle session is shown. Both read the labels
+of a Pi Agent only. The Host Helper sends the same from 0.5.18; an older one
+sends such an Agent as plain Blocked and hides a handed-off idle one. No count
+is added, and the Push Relay does not change.
 
 ## ContentState
 
@@ -402,6 +405,8 @@ reproduced byte-for-byte by the seal side and opened by the open side;
 `invalid` vectors must fail with the given typed error. Includes the
 cross-AAD case proving domain separation. Pin-order cases also carry
 `inventory`, `pinned_pane_ids`, and `counts` so both suites pin the
-shared sort rule, and one such case pins Error under `blocked`. Consumed by both
+shared sort rule, one such case pins Error under `blocked`, and one pins Plan
+ready and handed-off Pi Agents, whose inventory entries carry their purrness
+labels as `tokens`. Consumed by both
 the Node suite and HeelerTests;
 regenerate only via an independent raw-crypto script.

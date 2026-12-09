@@ -36,6 +36,20 @@ struct NotificationEnvelopeTests {
         #expect(payload.title == vector.payload.title)
         #expect(payload.tab == vector.payload.tab)
         #expect(payload.directory == vector.payload.directory)
+        #expect(payload.isPlanReady == (vector.payload.plan == "ready"))
+        #expect(payload.workflow == vector.payload.workflow)
+    }
+
+    @Test func aPlanMarkCountsOnlyOnABlockedPayload() throws {
+        let key = Data(0..<32)
+        for plaintext in [
+            #"{"pane":"t1","kind":"pi","status":"done","ts":1796700000,"plan":"ready"}"#,
+            #"{"pane":"t1","kind":"pi","status":"blocked","ts":1796700000,"plan":"draft"}"#,
+        ] {
+            let sealed = try SealedEnvelopeCodec.seal(
+                Data(plaintext.utf8), using: key, authenticating: Data("HERDR-NOTIFY:1".utf8))
+            #expect(try NotificationEnvelope.decrypt(sealed, using: key).isPlanReady == false, "\(plaintext)")
+        }
     }
 
     /// The key id is derived, never stored: both ends must agree on the

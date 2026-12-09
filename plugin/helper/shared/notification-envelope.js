@@ -5,7 +5,8 @@
 // format: a compact JSON object `{"v":1,"kid":...,"n":...,"ct":...}` whose
 // `ct` is the AES-256-GCM ciphertext (plus tag) of a compact JSON plaintext
 // `{"pane":...,"kind":...,"status":...,"ts":...}` plus the optional display
-// fields `project`, `title`, `tab`, and `directory`. See README.md for the
+// fields `project`, `title`, `tab`, and `directory`, then `plan` (`ready` on a
+// Blocked Agent whose purrness plan waits) and its `workflow`. See README.md for the
 // schema and test-vectors/notification-payload-v1.json for the
 // cross-implementation vectors: this side proves the encrypt direction, the
 // Swift side proves the decrypt direction. Breaking changes bump the
@@ -54,8 +55,8 @@ export function notificationKeyId(key) {
 const DISPLAY_FIELD_MAX = 256;
 
 /**
- * Validate the notification payload shape. `project`, `title`, `tab`, and
- * `directory` are the optional display fields: omit them (or pass null) and the app renders one
+ * Validate the notification payload shape. `project`, `title`, `tab`,
+ * `directory`, and `workflow` are the optional display fields: omit them (or pass null) and the app renders one
  * step less specific.
  *
  * @param {object} payload
@@ -69,6 +70,9 @@ const DISPLAY_FIELD_MAX = 256;
  *   tells tabs apart (the Live Activity `tab` field rule)
  * @param {string|null} [payload.directory] the Agent's launch directory, with
  *   the Host user's home shortened to `~`
+ * @param {string|null} [payload.plan] `ready` on a `blocked` payload whose
+ *   purrness plan waits for approval; any other value is dropped
+ * @param {string|null} [payload.workflow] the purrness workflow step, sent with `plan`
  */
 function validatePayload(payload) {
   const { paneId, agentKind, status, timestamp } = payload;
@@ -84,7 +88,7 @@ function validatePayload(payload) {
   if (!Number.isInteger(timestamp) || timestamp <= 0) {
     fail("bad_payload", `timestamp must be a positive unix-seconds integer, got ${timestamp}`);
   }
-  for (const field of ["project", "title", "tab", "directory"]) {
+  for (const field of ["project", "title", "tab", "directory", "workflow"]) {
     const value = payload[field];
     if (value === undefined || value === null) continue;
     if (typeof value !== "string") fail("bad_payload", `${field} must be a string when present`);
@@ -123,6 +127,8 @@ export function encryptNotificationEnvelope(payload, key, { nonce } = {}) {
     ...(payload.title ? { title: payload.title } : {}),
     ...(payload.tab ? { tab: payload.tab } : {}),
     ...(payload.directory ? { directory: payload.directory } : {}),
+    ...(payload.plan === "ready" ? { plan: "ready" } : {}),
+    ...(payload.workflow ? { workflow: payload.workflow } : {}),
   });
   return sealEnvelope(plaintext, key, AAD, { nonce });
 }

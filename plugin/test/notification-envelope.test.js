@@ -73,6 +73,8 @@ suite("encryptNotificationEnvelope", () => {
       { ...payload, project: 5 },
       { ...payload, title: {} },
       { ...payload, title: "x".repeat(257) },
+      { ...payload, workflow: 5 },
+      { ...payload, workflow: "x".repeat(257) },
     ];
     for (const bad of bads) {
       assert.throws(
@@ -91,6 +93,9 @@ suite("encryptNotificationEnvelope", () => {
       { ...payload, project: null, title: null },
       { ...payload, project: "", title: "" },
       { ...payload, project: undefined, title: undefined },
+      { ...payload, plan: null },
+      { ...payload, plan: "draft" },
+      { ...payload, workflow: "" },
     ]) {
       assert.equal(encryptNotificationEnvelope(variant, key, { nonce }), baseline);
     }

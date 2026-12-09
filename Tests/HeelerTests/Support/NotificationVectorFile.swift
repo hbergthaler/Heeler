@@ -36,6 +36,8 @@ struct NotificationVectorFile: Decodable, Sendable {
         let title: String?
         let tab: String?
         let directory: String?
+        let plan: String?
+        let workflow: String?
     }
 
     struct Invalid: Decodable, Sendable, CustomStringConvertible {

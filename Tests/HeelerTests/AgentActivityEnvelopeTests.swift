@@ -34,7 +34,7 @@ struct AgentActivityEnvelopeTests {
             #expect(got.paneID == expected.pane)
             #expect(got.kind == expected.kind)
             #expect(got.name == expected.name)
-            #expect(got.status == expected.status)
+            #expect(got.status == expected.detailStatus)
             #expect(got.title == expected.title)
             #expect(got.workspace == expected.workspace)
             #expect(got.rows == expected.rows)
@@ -56,7 +56,7 @@ struct AgentActivityEnvelopeTests {
             agents: vector.payload.agents.map {
                 AgentActivityDetails.AgentDetail(
                     paneID: $0.pane, kind: $0.kind, name: $0.name,
-                    workspace: $0.workspace, status: $0.status,
+                    workspace: $0.workspace, status: $0.detailStatus,
                     title: $0.title, rows: $0.rows)
             })
 

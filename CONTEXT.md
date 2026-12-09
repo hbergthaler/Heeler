@@ -868,7 +868,7 @@ standard keyboard, and its text is not a Transcript.
 _Avoid_: dictation, transcription (for the feature), speech mode
 
 **Agent Notification**:
-A notification telling the user an Agent crossed a notify-worthy status boundary (Blocked, Done, and Error on herdr-core, tmux and Rex): an APNs push while backgrounded or killed, an in-app banner off the live event stream while foregrounded. Deep-links to the Agent's detail surface. By default it names the workspace, Agent kind, and status. On a Herdr TUI Host, the opt-in Detailed Alerts setting also names the tab and launch directory, which only the herdr plugin sends. Neither form uses terminal titles.
+A notification telling the user an Agent crossed a notify-worthy status boundary (Blocked, Done, and Error on herdr-core, tmux and Rex): an APNs push while backgrounded or killed, an in-app banner off the live event stream while foregrounded. Deep-links to the Agent's detail surface. By default it names the workspace, Agent kind, and status. On a Herdr TUI Host, the opt-in Detailed Alerts setting also names the tab and launch directory, which only the herdr plugin sends. Neither form uses terminal titles. On a herdr-core Host, a purrness session whose plan waits sends a Plan Ready notification in place of Blocked, naming its workflow step, and a handed-off session sends no Done.
 _Avoid_: alert, push message, task notification
 
 **Push Relay**:

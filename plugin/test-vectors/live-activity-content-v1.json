@@ -1,5 +1,5 @@
 {
-  "description": "Shared Live Activity content envelope v1 test vectors (docs/agents/live-activity-contract.md). Single source of truth for the encrypted per-Host agent details carried inside a Live Activity content-state, consumed by both the Node plugin tests (seal direction) and the Swift app tests (open direction, plus seal for app-local updates). Envelopes were generated with raw AES-256-GCM calls, independent of all implementations. AAD is HERDR-ACTIVITY:1 (domain-separated from HERDR-NOTIFY:1; see the cross-AAD invalid vector). Canonical plaintext encoding: compact JSON, object keys in ascending alphabetical order at every level; agents ordered pinned-eligible first by pinned_pane_ids index (most recently pinned first), then blocked > done > working with ties by pane ascending, capped at 5 entries after that sort; name, title, and workspace are omitted when absent and <=80 graphemes otherwise; agent entry key order kind < name < pane < rows < status < title < workspace; optional rows contain up to three arrays of styled text spans (bold < dim < fg < text). Vectors that carry `inventory` (herdr agent-list shape) and `pinned_pane_ids` pin the sort rule: producers must build `payload` from that input. Producers keep the base64url ct <= ~2800 bytes by dropping titles first, then rows, then sending empty agents. `key` is the 32-byte Notification Key and `keyId` its derived id, both unpadded base64url. Non-`decodeOnly` valid vectors must be reproduced byte-for-byte by the seal side; `decodeOnly: true` envelopes must open to `payload` but are not canonical encodings. Invalid vectors must fail with the given typed error. An Error agent, which only a herdr-core Host reports, is eligible, counts under blocked and carries status blocked: the relay and the widget know three statuses.",
+  "description": "Shared Live Activity content envelope v1 test vectors (docs/agents/live-activity-contract.md). Single source of truth for the encrypted per-Host agent details carried inside a Live Activity content-state, consumed by both the Node plugin tests (seal direction) and the Swift app tests (open direction, plus seal for app-local updates). Envelopes were generated with raw AES-256-GCM calls, independent of all implementations. AAD is HERDR-ACTIVITY:1 (domain-separated from HERDR-NOTIFY:1; see the cross-AAD invalid vector). Canonical plaintext encoding: compact JSON, object keys in ascending alphabetical order at every level; agents ordered pinned-eligible first by pinned_pane_ids index (most recently pinned first), then blocked > done > working with ties by pane ascending, capped at 5 entries after that sort; name, title, and workspace are omitted when absent and <=80 graphemes otherwise; agent entry key order kind < name < pane < plan < rows < status < title < workspace; optional plan is \"ready\" on a blocked Pi agent whose purrness plan waits (inventory `tokens` carries its purrness labels, `purrness.plan` and `purrness.away`), and a handed-off Pi agent reads working or blocked; optional rows contain up to three arrays of styled text spans (bold < dim < fg < text). Vectors that carry `inventory` (herdr agent-list shape) and `pinned_pane_ids` pin the sort rule: producers must build `payload` from that input. Producers keep the base64url ct <= ~2800 bytes by dropping titles first, then rows, then sending empty agents. `key` is the 32-byte Notification Key and `keyId` its derived id, both unpadded base64url. Non-`decodeOnly` valid vectors must be reproduced byte-for-byte by the seal side; `decodeOnly: true` envelopes must open to `payload` but are not canonical encodings. Invalid vectors must fail with the given typed error. An Error agent, which only a herdr-core Host reports, is eligible, counts under blocked and carries status blocked: the relay and the widget know three statuses.",
   "valid": [
     {
       "name": "single working agent",
@@ -386,6 +386,94 @@
           {
             "kind": "pi",
             "pane": "w1:p-work",
+            "status": "working"
+          }
+        ],
+        "host": "studio",
+        "v": 1
+      }
+    },
+    {
+      "name": "a ready plan keeps Blocked with its plan mark, and a handed-off session reads Working or Blocked",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "keyId": "Yw3NKWbEM2Y",
+      "envelope": "{\"v\":1,\"kid\":\"Yw3NKWbEM2Y\",\"n\":\"8PHy8_T19vf4-fr7\",\"ct\":\"EiQiZxlUpge9zazhrCEL2HTDY-BIbm20dCZSzjwR6CVoITSoYvDF-OwtvVEtG5HjpD9sERJWbawx9AW3Mw_OnS1LG-YXS3QWXxUPVkuV63Nxo0Yub0ug3ttWYdEe9Ad75Icr4L6asZy5mjOBJZ4jR3sa80wmo3eN9G3QPOUDd2tVN8n_jp-bPxM2cYFaIbcPkUzYgmIsIwPl0T7Ne9cbfmm04zCUIRNt9EGlcYh8r25XRjaV2gjkTq7eCv39O9FvYX8I4KZxsMb-u2wps_WJxFNO50su3SoC4yHopTxjvCP8IzKEy4kHoMwn9pHmHRVOS8wq5NP5BBW3pVvF7r4W1Xufzu83rDghLM1l2vrQIhlNALbVb3SZyxsiUwiiDfNmpzc\"}",
+      "pinned_pane_ids": [],
+      "counts": {
+        "working": 1,
+        "blocked": 4,
+        "done": 0
+      },
+      "inventory": [
+        {
+          "pane_id": "t1",
+          "agent_status": "blocked",
+          "agent": "pi"
+        },
+        {
+          "pane_id": "t2",
+          "agent_status": "blocked",
+          "agent": "pi",
+          "tokens": {
+            "purrness.plan": "ready"
+          }
+        },
+        {
+          "pane_id": "t3",
+          "agent_status": "idle",
+          "agent": "pi",
+          "tokens": {
+            "purrness.away": "moving:spark"
+          }
+        },
+        {
+          "pane_id": "t4",
+          "agent_status": "idle",
+          "agent": "pi",
+          "tokens": {
+            "purrness.away": "waiting:spark"
+          }
+        },
+        {
+          "pane_id": "t5",
+          "agent_status": "idle",
+          "agent": "pi"
+        },
+        {
+          "pane_id": "t6",
+          "agent_status": "blocked",
+          "agent": "pi",
+          "tokens": {
+            "purrness.away": "away:spark"
+          }
+        }
+      ],
+      "payload": {
+        "agents": [
+          {
+            "kind": "pi",
+            "pane": "t1",
+            "status": "blocked"
+          },
+          {
+            "kind": "pi",
+            "pane": "t2",
+            "plan": "ready",
+            "status": "blocked"
+          },
+          {
+            "kind": "pi",
+            "pane": "t4",
+            "status": "blocked"
+          },
+          {
+            "kind": "pi",
+            "pane": "t6",
+            "status": "blocked"
+          },
+          {
+            "kind": "pi",
+            "pane": "t3",
             "status": "working"
           }
         ],

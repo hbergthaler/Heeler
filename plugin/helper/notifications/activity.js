@@ -416,6 +416,7 @@ export function liveActivityListener({ directory, log = () => {}, hostName = sho
       }
       foldEvent(turns, event, record);
       const signature = decisionSignature(record, turns);
+      if (event.type === "labels" && signature === memory.signatures.get(event.terminal)) return;
       const isWaitingForThis = memory.timer !== null && signature === memory.signatures.get(event.terminal);
       memory.signatures.set(event.terminal, signature);
       if (!isWaitingForThis) updater.updateLater(session, memory);
