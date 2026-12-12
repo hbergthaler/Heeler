@@ -93,6 +93,11 @@ into one of them. Not to be confused with a desktop app that bundles its own
 Herdr TUI, which is a Herdr Endpoint.
 _Avoid_: herdr-app (its executable), desktop (alone)
 
+**Herdr App Home**:
+The herdr-core Host whose Herdr desktop app's shared state Heeler mirrors:
+its tasks, pinned spaces and tiles. Detected as the Host whose desktop app
+answered, or chosen in Settings.
+
 **Route**:
 One way to reach a Host: an address and port, optionally resolved from a Jump
 Host, with the first hop optionally carried by an Overlay Network. A Host lists

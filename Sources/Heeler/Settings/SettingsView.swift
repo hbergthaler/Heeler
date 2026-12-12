@@ -274,6 +274,8 @@ struct SettingsView: View {
                 }
             }
 
+            HerdrAppHomeSettingsSection()
+
             ChatCacheSettingsSection(
                 cache: console.chatCache, alsoClearing: [console.hostFileCache],
                 didClear: { chatCacheClears += 1 })

@@ -5022,6 +5022,15 @@ extension ConsoleStore: NotificationTransportProvider {
         }
     }
 
+    /// The mirrored keys of the Herdr desktop app's `shared.json` on a herdr-core
+    /// Host, nil when it has none.
+    func readHerdrAppShared(on hostID: Host.ID) async throws -> [String: JSONValue]? {
+        guard let host = coreHost(hostID) else { throw TransportError.cancelled }
+        return try await withCoreConnection(host) { transport in
+            try await HerdrAppShared.read(home: try await transport.homeDirectory(), over: transport.hostServices)
+        }
+    }
+
     fileprivate func withUsageHost(
         for hostID: Host.ID,
         _ operation: @escaping @Sendable (any HostServices & HostNotificationFiles) async throws -> Void

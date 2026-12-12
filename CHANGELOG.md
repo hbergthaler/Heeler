@@ -9,6 +9,7 @@ Entries reference the pull request that made the change.
 
 ### Added
 
+- Choose which herdr-core Host's Herdr desktop app Heeler mirrors in **Settings › Herdr App Home**, or leave it on **Automatic** to use the Host whose desktop app answered. Heeler reads the desktop app's tasks, pinned spaces and tiles from it and keeps the last copy on the device. (PR #TBD)
 - Get a **Plan Ready** notification, naming the workflow step, in place of Blocked when a purrness session's plan waits for approval on a herdr-core Host, and no Done notification while a session is handed off. Needs the updated Host Helper (0.5.18). (PR #TBD)
 - See a purrness session whose plan waits for approval as **Plan Ready** in a herdr-core Host's Live Activity and Dynamic Island, in blue and after Working instead of under Needs you, and a handed-off session as Working, or Needs you while it waits or after it failed. With the updated Host Helper (0.5.18), this stays so after Heeler is suspended. (PR #TBD)
 - See a purrness session's state in an Agent's detail on herdr-core Hosts, above its status line: the workflow step, running workers, context use (`ctx 62%`), a `scope`, `supervised` or `autocommit` pill and the operator's `op:supervised` or `op:autopilot` pill, and `↳` with the Agent that started it, which opens that Agent. A Blocked session names what it waits for, and one whose plan waits for approval reads **Plan Ready** instead of Blocked. (PR #TBD)

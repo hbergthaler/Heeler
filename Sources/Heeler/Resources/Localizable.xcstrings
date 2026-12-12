@@ -13179,6 +13179,9 @@
         }
       }
     },
+    "Automatic (%@)" : {
+
+    },
     "Automatic detects what you speak. Choose languages to help recognize mixed speech." : {
       "localizations" : {
         "ja" : {
@@ -33995,6 +33998,9 @@
         }
       }
     },
+    "Heeler mirrors the Herdr desktop app's tasks, pinned spaces and tiles from this Host. Automatic uses the Host whose desktop app answered." : {
+
+    },
     "Heeler opens files up to %@. This one is %@." : {
       "localizations" : {
         "en" : {
@@ -34738,6 +34744,9 @@
           }
         }
       }
+    },
+    "Herdr App Home" : {
+
     },
     "Herdr Core at %@ did not report its version" : {
       "localizations" : {

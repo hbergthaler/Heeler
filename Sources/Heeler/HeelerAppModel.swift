@@ -50,6 +50,8 @@ final class HeelerAppModel {
     /// Which Hosts hold an older Plugin or Helper than this app carries, and
     /// the updates that bring them up (ADR 0048).
     let hostUpdates: HostUpdatesStore
+    /// The Herdr App Home and the desktop app's shared state read from it.
+    let herdrAppShared: HerdrAppSharedStore
     let whatsNew = WhatsNewStore()
     let activity: AppActivityCoordinator
 
@@ -127,6 +129,14 @@ final class HeelerAppModel {
                     Task { await notificationPreferences?.refresh() }
                 }))
         self.hostUpdates = hostUpdates
+        herdrAppShared = HerdrAppSharedStore(
+            defaults: .standard,
+            hosts: { [weak hostStore] in hostStore?.hosts ?? [] },
+            isReachable: { [weak console] in console?.canReachNotificationFiles($0) == true },
+            read: { [weak console] id in
+                guard let console else { throw TransportError.cancelled }
+                return try await console.readHerdrAppShared(on: id)
+            })
         // Installing or removing a Helper changes what the banner and Live
         // Activity gates may say, with the Console's connection unchanged.
         hostOnboarding = HostOnboardingDependencies(
@@ -425,6 +435,7 @@ final class HeelerAppModel {
         let pushRegistration = self.pushRegistration
         let notificationPreferences = self.notificationPreferences
         let hostUpdates = self.hostUpdates
+        let herdrAppShared = self.herdrAppShared
 
         observe({ hostStore.hosts }) { [weak self] hosts in
             guard let self else { return }
@@ -443,6 +454,15 @@ final class HeelerAppModel {
             let arrived = new.subtracting(old)
             guard !arrived.isEmpty else { return }
             Task { await hostUpdates.hostsDidConnect(Array(arrived)) }
+        }
+        // A Host is listed once its desktop app answered `herdr-app status`.
+        observe({ Set(console.hostDesktopAppNaming.keys) }) { ids in
+            herdrAppShared.desktopAppsAnswered(on: ids)
+        }
+        // The read on connect, and after the home changes.
+        observe({ herdrAppShared.homeHostID.flatMap { console.canReachNotificationFiles($0) ? $0 : nil } }) { id in
+            guard id != nil else { return }
+            Task { await herdrAppShared.refresh() }
         }
         observe({ console.hostCoreKernels }) { kernels in
             notificationPreferences.updateRexBannerHosts(hostStore.hosts, kernels: kernels)
