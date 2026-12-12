@@ -9,6 +9,7 @@ Entries reference the pull request that made the change.
 
 ### Added
 
+- Open a task from the **Spaces** tab to read its description, its open subtasks with the done ones behind **Load N done**, and its links. A link opens its pane, else its space, and reads `closed`, or `unavailable` while its machine isn't connected. **All Tasks** lists the desktop's Sidebar, Backlog and Done tasks, last done first, each with its tile, its subtasks' progress such as `2/5`, its agents' status and a row per link when it has several. (PR #TBD)
 - Choose which herdr-core Host's Herdr desktop app Heeler mirrors in **Settings › Herdr App Home**, or leave it on **Automatic** to use the Host whose desktop app answered. Heeler reads the desktop app's tasks, pinned spaces and tiles from it and keeps the last copy on the device. (PR #TBD)
 - Match herdr-core Hosts to the Herdr desktop app's machines, by their herdr-core or their name, and choose another machine for a Host in **Settings › Desktop Machines**. (PR #TBD)
 - See the Herdr desktop app's sidebar in the new **Spaces** tab beside Agents: its sidebar tasks, pinned spaces, then each machine's spaces with their tile, name and status. A space opens its tabs and panes, and a pane opens as it does from the Agents or Terminals list. The tab shows while there is a Herdr App Home; once two of Spaces, GitHub and Usage show, Settings opens from the Hosts tab, and with all three, Usage does too. (PR #TBD)

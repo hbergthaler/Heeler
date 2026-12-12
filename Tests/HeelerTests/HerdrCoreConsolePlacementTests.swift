@@ -177,6 +177,28 @@ struct HerdrCoreConsolePlacementTests {
                 == [HerdrCoreOrganization.spaceWorkspaceID("s1"), HerdrCoreOrganization.spaceWorkspaceID("s2")])
     }
 
+    @Test func theSpaceFoldersAreTheDocuments() async throws {
+        let transport = ScriptedCoreTransport(subscribeResults: [
+            Self.subscribeResult([
+                Self.record("t1", labels: Self.desktop("s1", "tb1")),
+                Self.record("t2", labels: Self.desktop("s9", "tb9")),
+            ])
+        ])
+        await transport.setDocument(
+            CoreDesktopJSON.document([
+                CoreDesktopJSON.space("s1", folder: "/work/alpha", tabs: [CoreDesktopJSON.tab("tb1", name: "main")]),
+                CoreDesktopJSON.space("s2", name: "Zeta", folder: "/work/zeta", tabs: []),
+            ]), version: 3)
+        let store = try await started(transport)
+        defer { store.setHosts([]) }
+
+        #expect(
+            store.hostSpaceFolders[host.id] == [
+                HerdrCoreOrganization.spaceWorkspaceID("s1"): "/work/alpha",
+                HerdrCoreOrganization.spaceWorkspaceID("s2"): "/work/zeta",
+            ])
+    }
+
     @Test func nothingShowsUntilTheFirstDocumentReadSettles() async throws {
         let transport = ScriptedCoreTransport(subscribeResults: [
             Self.subscribeResult([Self.record("t1", labels: Self.desktop("s1", "tb1"))])

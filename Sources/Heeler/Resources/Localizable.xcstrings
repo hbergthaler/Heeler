@@ -6191,6 +6191,9 @@
     "$custom_name" : {
       "shouldTranslate" : false
     },
+    "%@ (gone)" : {
+
+    },
     "1 Agent" : {
       "localizations" : {
         "ja" : {
@@ -11732,6 +11735,9 @@
         }
       }
     },
+    "All Tasks" : {
+
+    },
     "Appearance" : {
       "localizations" : {
         "ja" : {
@@ -13639,6 +13645,9 @@
           }
         }
       }
+    },
+    "Backlog" : {
+
     },
     "Backspace" : {
       "localizations" : {
@@ -24586,6 +24595,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成通知"
+          }
+        }
+      }
+    },
+    "Done tasks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
           }
         }
       }
@@ -42043,6 +42063,9 @@
           }
         }
       }
+    },
+    "Load %lld done" : {
+
     },
     "Load Earlier Messages" : {
       "localizations" : {
@@ -65983,6 +66006,9 @@
         }
       }
     },
+    "Sidebar" : {
+
+    },
     "Staged" : {
       "comment" : "Changes list group title and file staging",
       "localizations" : {
@@ -67779,6 +67805,9 @@
           }
         }
       }
+    },
+    "Subtasks" : {
+
     },
     "Summarize the conversation to free up context" : {
       "localizations" : {
@@ -89643,6 +89672,12 @@
           }
         }
       }
+    },
+    "closed" : {
+
+    },
+    "no space" : {
+
     }
   },
   "version" : "1.1"

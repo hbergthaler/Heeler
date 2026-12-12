@@ -1406,6 +1406,7 @@
 		F798F4E66AE28EC63A41279A /* NewHostWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B94EFBB0F3E259698BB5CF /* NewHostWizard.swift */; };
 		F7BC245C78C639826A96D46D /* GitHubItemRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7713864A0C16074C95390C /* GitHubItemRow.swift */; };
 		F7BEF300908EDFA47E9540A7 /* AgentUsageStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 029887EC83335A8AED8C8ABC /* AgentUsageStrip.swift */; };
+		F7E96E409A0CEE29D0439FBC /* SpacesTaskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE1BA10A73D5274C2A67D88 /* SpacesTaskViews.swift */; };
 		F847D64EBDEDC3BFD6661852 /* AgentUsageSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5D1AC908F51C2892239EEA /* AgentUsageSection.swift */; };
 		F88AEB8CE04B398A3C29907A /* OverlayNetworkDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 762A8B303FAD4132D5F6B60C /* OverlayNetworkDetailView.swift */; };
 		F8D65F54BA2C27606B01EE73 /* RenameSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82C6169E59B0000AA3FF5CC /* RenameSheetView.swift */; };
@@ -2309,6 +2310,7 @@
 		8D62DB610763EE2CF166E347 /* HerdrCoreChatTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerdrCoreChatTyping.swift; sourceTree = "<group>"; };
 		8D6490F9D4A3ECF0F9899D1A /* TerminalMouseReportingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalMouseReportingTests.swift; sourceTree = "<group>"; };
 		8DCD9B83B089F33680BDAFD3 /* ClaudeStopWithdrawal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeStopWithdrawal.swift; sourceTree = "<group>"; };
+		8DE1BA10A73D5274C2A67D88 /* SpacesTaskViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpacesTaskViews.swift; sourceTree = "<group>"; };
 		8DF78F598CEDAB762BD33A86 /* PortPreviewPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortPreviewPresenter.swift; sourceTree = "<group>"; };
 		8DFC2FFFAA78CD64D1484BEF /* ResumeConversationPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumeConversationPreview.swift; sourceTree = "<group>"; };
 		8E4FD084B43C6ADF51CF5FA9 /* VolcengineSpeechTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolcengineSpeechTests.swift; sourceTree = "<group>"; };
@@ -2984,6 +2986,7 @@
 				35FB0928F6FAD1B6D1C89CFA /* HerdrAppTile.swift */,
 				D9D1F4B1566ECB0E25A2D61F /* SpacesTabModel.swift */,
 				3A671840D4A1724BE619D1CF /* SpacesTabView.swift */,
+				8DE1BA10A73D5274C2A67D88 /* SpacesTaskViews.swift */,
 				33615AC7BA0EF29565153642 /* Tile.swift */,
 			);
 			path = Spaces;
@@ -5945,6 +5948,7 @@
 				0D1D9C64659D74946FC761C6 /* SolvingOrbView.swift in Sources */,
 				641E07A1F0374AE0A1FB1467 /* SpacesTabModel.swift in Sources */,
 				0CF68A8ADEF215925E38E208 /* SpacesTabView.swift in Sources */,
+				F7E96E409A0CEE29D0439FBC /* SpacesTaskViews.swift in Sources */,
 				00FB65666F7C2E065D94DF2C /* StartAgentStore.swift in Sources */,
 				6B34378D8F7396BBF0DBB825 /* StartAgentView.swift in Sources */,
 				09C7B75B4780E79E3221E9C4 /* TerminalAgentSwitcher.swift in Sources */,

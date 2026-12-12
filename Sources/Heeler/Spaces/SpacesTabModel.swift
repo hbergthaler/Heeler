@@ -2,10 +2,34 @@ import Foundation
 
 /// The Spaces tab's sections, as the Herdr desktop app's sidebar shows them, with each space's tabs and panes.
 struct SpacesTabModel: Equatable, Sendable {
+    enum LinkState: Equatable, Sendable { case open, closed, unavailable }
+
+    struct LinkRow: Identifiable, Equatable, Sendable {
+        /// Its place in the task's links.
+        let id: Int
+        let tile: HerdrAppTile
+        let text: String
+        let state: LinkState
+        let status: AgentStatus?
+        /// The open space it points at.
+        let spaceID: String?
+        /// Its pane while that is in the space.
+        let pane: ConsoleTerminal?
+    }
+
     struct TaskRow: Identifiable, Equatable, Sendable {
         let id: String
         let title: String
         let tile: HerdrAppTile
+        let isDone: Bool
+        let note: String
+        let subtasks: [HerdrAppShared.Subtask]
+        let links: [LinkRow]
+
+        var progress: String? {
+            guard !subtasks.isEmpty else { return nil }
+            return "\(subtasks.filter(\.done).count)/\(subtasks.count)"
+        }
     }
 
     struct Pane: Identifiable, Equatable, Sendable {
@@ -25,6 +49,7 @@ struct SpacesTabModel: Equatable, Sendable {
         let row: HerdrAppSpaceList.Row
         let tile: HerdrAppTile
         let tabs: [Tab]
+        let folder: String?
 
         var id: String { row.id }
     }
@@ -35,13 +60,22 @@ struct SpacesTabModel: Equatable, Sendable {
         let spaces: [Space]
     }
 
-    let tasks: [TaskRow]
+    let sidebar: [TaskRow]
+    let backlog: [TaskRow]
+    /// Latest done first.
+    let done: [TaskRow]
     let pinned: [Space]
     let groups: [Group]
 
+    /// The Spaces tab's Tasks section: the sidebar's tasks with a link.
+    var tasks: [TaskRow] { sidebar.filter { !$0.links.isEmpty } }
+
+    var hasTasks: Bool { !sidebar.isEmpty || !backlog.isEmpty || !done.isEmpty }
+
     init(
         workspaces: [Host.ID: [ConsoleWorkspace]], agents: [ConsoleAgent], terminals: [ConsoleTerminal],
-        namedSpaces: [Host.ID: Set<String>], shared: HerdrAppShared, machines: HerdrAppMachines
+        namedSpaces: [Host.ID: Set<String>], spaceFolders: [Host.ID: [String: String]], shared: HerdrAppShared,
+        machines: HerdrAppMachines, readyHosts: Set<Host.ID>
     ) {
         let list = HerdrAppSpaceList(workspaces: workspaces, agents: agents, shared: shared, machines: machines)
         let agentsByID = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -65,7 +99,7 @@ struct SpacesTabModel: Equatable, Sendable {
                     tabs.append(Tab(id: terminal.tabID, title: terminal.displayTabTitle, panes: [pane]))
                 }
             }
-            return Space(row: row, tile: tile, tabs: tabs)
+            return Space(row: row, tile: tile, tabs: tabs, folder: spaceFolders[row.hostID]?[row.workspaceID])
         }
 
         pinned = list.pinned.map(space)
@@ -78,13 +112,68 @@ struct SpacesTabModel: Equatable, Sendable {
         }
 
         let all = pinned + groups.flatMap(\.spaces)
-        tasks = shared.tasks.filter { !$0.done && !$0.links.isEmpty && $0.section == .sidebar }.map { task in
-            let first = task.links.first?.space.flatMap { id in all.first { $0.id == id } }
-            return TaskRow(id: task.id, title: task.title, tile: HerdrAppTile.task(task, firstSpace: first?.tile))
+
+        func linkRow(_ link: HerdrAppShared.Link, at index: Int, of task: HerdrAppShared.Task) -> LinkRow {
+            let space = all.first { $0.id == link.space }
+                ?? all.first { $0.row.machine == link.machine && $0.folder == link.folder }
+            let pane = link.pane?.terminal.flatMap { terminal -> Pane? in
+                let id = machines.located(terminal).id
+                return space?.tabs.lazy.flatMap(\.panes).first { $0.terminal.terminalID == id }
+            }
+            let folderName = link.folder.split(separator: "/").last.map(String.init)
+            let name = space?.row.name ?? [link.name, folderName ?? ""].first { !$0.isEmpty } ?? "~"
+            let machine: String? =
+                if let machine = link.machine, !machine.isEmpty {
+                    machine
+                } else if task.links.contains(where: { $0.machine?.isEmpty == false }) {
+                    String(localized: "local")
+                } else {
+                    nil
+                }
+            var label = link.pane?.label ?? ""
+            if space != nil, pane == nil, !label.isEmpty {
+                label = String(localized: "\(label) (gone)")
+            }
+            let state: LinkState =
+                if space != nil {
+                    .open
+                } else if let host = machines.host(for: link.machine), readyHosts.contains(host) {
+                    .closed
+                } else {
+                    .unavailable
+                }
+            let status: AgentStatus? =
+                if let pane {
+                    pane.agent.flatMap { HerdrAppSpaceList.status(of: [$0]) }
+                } else {
+                    space?.row.status
+                }
+            return LinkRow(
+                id: index, tile: space?.tile ?? HerdrAppTile(text: HerdrAppTile.avatar(of: name), fill: .dim),
+                text: [name, machine ?? "", label].filter { !$0.isEmpty }.joined(separator: " · "),
+                state: state, status: status, spaceID: space?.id, pane: pane?.terminal)
         }
+
+        func taskRow(_ task: HerdrAppShared.Task) -> TaskRow {
+            let links = task.links.enumerated().map { linkRow($1, at: $0, of: task) }
+            let first = links.first.flatMap { $0.state == .open ? $0.tile : nil }
+            return TaskRow(
+                id: task.id, title: task.title, tile: HerdrAppTile.task(task, firstSpace: first), isDone: task.done,
+                note: task.note, subtasks: task.subtasks, links: links)
+        }
+
+        sidebar = shared.tasks.filter { !$0.done && $0.section == .sidebar }.map(taskRow)
+        backlog = shared.tasks.filter { !$0.done && $0.section == .backlog }.map(taskRow)
+        done = shared.tasks.filter(\.done)
+            .sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
+            .map(taskRow)
     }
 
     func space(_ id: String) -> Space? {
         (pinned + groups.flatMap(\.spaces)).first { $0.id == id }
+    }
+
+    func task(_ id: String) -> TaskRow? {
+        (sidebar + backlog + done).first { $0.id == id }
     }
 }

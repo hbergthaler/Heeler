@@ -88,6 +88,8 @@ final class ConsoleStore {
     private(set) var hostDesktopAppNaming: [Host.ID: HerdrAppNaming] = [:]
     /// The Workspace ids of the spaces each core Host's desktop document names.
     private(set) var hostNamedSpaces: [Host.ID: Set<String>] = [:]
+    /// The start folder of each space a core Host's desktop document lists, by Workspace id.
+    private(set) var hostSpaceFolders: [Host.ID: [String: String]] = [:]
     /// Each core Host's kernel, as its locator prints it, once a link has located its core.
     private(set) var hostCoreKernels: [Host.ID: String] = [:]
     /// The core each core Host's inventory comes from, and the server instance
@@ -3318,6 +3320,12 @@ final class ConsoleStore {
                 .map { ($0.host.id, $0.namedSpaces) })
         if hostNamedSpaces != nextNamedSpaces {
             hostNamedSpaces = nextNamedSpaces
+        }
+        let nextSpaceFolders = Dictionary(
+            uniqueKeysWithValues: current.lazy.compactMap { $0 as? HerdrCoreConsoleProjection }
+                .map { ($0.host.id, $0.spaceFolders) })
+        if hostSpaceFolders != nextSpaceFolders {
+            hostSpaceFolders = nextSpaceFolders
         }
         let nextGenerations = Dictionary(
             uniqueKeysWithValues: current.map {

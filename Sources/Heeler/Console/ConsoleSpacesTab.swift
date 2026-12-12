@@ -4,9 +4,12 @@ extension ConsoleView {
     var spacesModel: SpacesTabModel {
         SpacesTabModel(
             workspaces: console.workspacesByHost, agents: console.agents, terminals: console.terminals,
-            namedSpaces: console.hostNamedSpaces, shared: herdrAppShared?.shared ?? HerdrAppShared(values: [:]),
+            namedSpaces: console.hostNamedSpaces, spaceFolders: console.hostSpaceFolders,
+            shared: herdrAppShared?.shared ?? HerdrAppShared(values: [:]),
             machines: herdrAppShared?.machines
-                ?? HerdrAppMachines(home: nil, machines: [], hosts: [], overrides: [:]))
+                ?? HerdrAppMachines(home: nil, machines: [], hosts: [], overrides: [:]),
+            readyHosts: Set(console.hostStatuses.filter { $0.value == .connected }.keys)
+                .subtracting(console.hostsAwaitingSnapshot))
     }
 
     func openSpacePane(_ terminal: ConsoleTerminal) {
@@ -21,7 +24,8 @@ extension ConsoleView {
         Group {
             if usesSidebarNavigation {
                 NavigationSplitView {
-                    SpacesListView(model: model, selection: $spaceSelection, refresh: refreshSpaces)
+                    SpacesListView(
+                        model: model, selection: $spaceSelection, refresh: refreshSpaces, open: openSpacePane)
                         .environment(\.isSidebarColumn, true)
                         .modifier(SidebarListChrome(
                             shown: .spaces, lists: shownSidebarLists,
@@ -29,13 +33,18 @@ extension ConsoleView {
                             select: { selectedTab.wrappedValue = $0 }, footer: tabSidebarFooter))
                 } detail: {
                     NavigationStack {
-                        if let space = spaceSelection.flatMap(model.space) {
-                            SpaceDetailView(space: space, open: openSpacePane)
-                                .id(space.id)
-                        } else {
-                            SpacesEmptyDetail()
+                        Group {
+                            if let spaceSelection {
+                                SpacesDestinationView(destination: spaceSelection, model: model, open: openSpacePane)
+                            } else {
+                                SpacesEmptyDetail()
+                            }
+                        }
+                        .navigationDestination(for: SpacesDestination.self) { destination in
+                            SpacesDestinationView(destination: destination, model: model, open: openSpacePane)
                         }
                     }
+                    .id(spaceSelection)
                     .readableColumn()
                 }
                 .background {

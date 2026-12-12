@@ -26,36 +26,39 @@ import Testing
 
     private static func terminal(
         host: Host.ID = home, paneID: String, space: String = "sp2a", tabPosition: Int, tabLabel: String? = nil,
-        order: Int, agent: String? = nil
+        order: Int, agent: String? = nil, terminalID: String? = nil
     ) -> ConsoleTerminal {
         let workspaceID = HerdrCoreOrganization.spaceWorkspaceID(space)
         return ConsoleTerminal(
             hostID: host, hostName: "mac", hostUsername: nil,
             pane: PaneInfo(
                 agentStatus: .idle, focused: false, paneID: paneID, revision: 1,
-                tabID: "\(workspaceID):t\(tabPosition)", terminalID: "terminal-\(paneID)",
+                tabID: "\(workspaceID):t\(tabPosition)", terminalID: terminalID ?? "terminal-\(paneID)",
                 workspaceID: workspaceID, agent: agent, cwd: "/work", terminalTitleStripped: "zsh"),
             workspaceLabel: "app", tabLabel: tabLabel ?? String(tabPosition),
             workspaceOrder: 0, tabPosition: tabPosition, snapshotOrder: order, snapshotAgentKind: agent)
     }
 
-    private static func agent(paneID: String, space: String = "sp2a") -> ConsoleAgent {
+    private static func agent(
+        host: Host.ID = home, paneID: String, space: String = "sp2a", status: AgentStatus = .working
+    ) -> ConsoleAgent {
         let workspaceID = HerdrCoreOrganization.spaceWorkspaceID(space)
         return ConsoleAgent(
-            hostID: home, hostName: "mac",
+            hostID: host, hostName: "mac",
             agent: Agent(
-                terminalID: "terminal-\(paneID)", kind: "pi", title: "", status: .working,
+                terminalID: "terminal-\(paneID)", kind: "pi", title: "", status: status,
                 workspaceID: workspaceID, tabID: "\(workspaceID):t1", paneID: paneID, cwd: "/work", revision: 1),
             workspaceLabel: "app", repositoryCheckout: nil, backend: .core)
     }
 
     private static func model(
         _ workspaces: [Host.ID: [ConsoleWorkspace]], agents: [ConsoleAgent] = [], terminals: [ConsoleTerminal] = [],
-        namedSpaces: [Host.ID: Set<String>] = [:], shared: HerdrAppShared
+        namedSpaces: [Host.ID: Set<String>] = [:], spaceFolders: [Host.ID: [String: String]] = [:],
+        shared: HerdrAppShared, readyHosts: Set<Host.ID> = [home, dgx]
     ) -> SpacesTabModel {
         SpacesTabModel(
             workspaces: workspaces, agents: agents, terminals: terminals, namedSpaces: namedSpaces,
-            shared: shared, machines: machines)
+            spaceFolders: spaceFolders, shared: shared, machines: machines, readyHosts: readyHosts)
     }
 
     @Test func theFixtureGivesTasksPinsAndGroups() throws {
@@ -120,5 +123,141 @@ import Testing
         #expect(tabs.map(\.title) == ["Tab 1", "Tab \u{201C}logs\u{201D}"])
         #expect(tabs.map { $0.panes.map(\.terminal.paneID) } == [["a1", "a2"], ["b1"]])
         #expect(tabs.first?.panes.map(\.agent) == [nil, agent])
+    }
+
+    private static let fixtureSpaces: [Host.ID: [ConsoleWorkspace]] = [
+        home: [space("sp2a", "app", order: 0), space("sp2b", "web", order: 1)],
+        dgx: [space("sp9c", "api", order: 0)],
+    ]
+
+    private static func task(_ id: String, links: String, extra: String = "") -> String {
+        #"{"id":"\#(id)","title":"Task \#(id)"\#(extra),"links":[\#(links)]}"#
+    }
+
+    private static func tasks(_ tasks: String...) throws -> HerdrAppShared {
+        try shared(#"{"tasks.v1":{"tasks":["# + tasks.joined(separator: ",") + "]}}")
+    }
+
+    @Test func tasksFallIntoSidebarBacklogAndDone() throws {
+        let model = Self.model(Self.fixtureSpaces, shared: try Self.fixture())
+        #expect(model.sidebar.map(\.id) == ["t1", "t3", "t4"])
+        #expect(model.backlog.isEmpty)
+        #expect(model.done.map(\.id) == ["t2"])
+        #expect(model.tasks.map(\.id) == ["t1", "t3"])
+        #expect(model.hasTasks)
+        #expect(model.task("t2")?.isDone == true)
+        #expect(model.task("gone") == nil)
+
+        let ordered = Self.model(
+            Self.fixtureSpaces,
+            shared: try Self.tasks(
+                Self.task("a", links: "", extra: #","done":true,"doneAt":1000"#),
+                Self.task("b", links: "", extra: #","done":true,"doneAt":2000,"section":"backlog""#),
+                Self.task("c", links: "", extra: #","section":"backlog""#)))
+        #expect(ordered.done.map(\.id) == ["b", "a"])
+        #expect(ordered.backlog.map(\.id) == ["c"])
+        #expect(ordered.sidebar.isEmpty)
+    }
+
+    @Test func progressCountsDoneSubtasks() throws {
+        let fixture = Self.model(Self.fixtureSpaces, shared: try Self.fixture())
+        #expect(fixture.task("t2")?.progress == "1/2")
+        #expect(fixture.task("t1")?.progress == nil)
+
+        let subtasks = [true, false, true, false, false].map { #"{"text":"s","done":\#($0)}"# }
+        let model = Self.model(
+            Self.fixtureSpaces,
+            shared: try Self.tasks(
+                Self.task("a", links: "", extra: #","subtasks":["# + subtasks.joined(separator: ",") + "]")))
+        #expect(model.task("a")?.progress == "2/5")
+    }
+
+    @Test func aLinkIsOpenClosedOrUnavailable() throws {
+        let shared = try Self.tasks(
+            Self.task(
+                "a",
+                links: [
+                    #"{"link":{"space":"sp2a","folder":"/src/app","name":"app"}}"#,
+                    #"{"link":{"space":"sp7z","folder":"/src/zed","name":"zed"}}"#,
+                    #"{"link":{"space":"spark/sp8y","machine":"spark","folder":"/src/yak","name":"yak"}}"#,
+                    #"{"link":{"space":"nowhere/sp1x","machine":"nowhere","folder":"/src/x","name":"x"}}"#,
+                ].joined(separator: ",")))
+        let ready = Self.model(Self.fixtureSpaces, shared: shared)
+        let links = try #require(ready.task("a")?.links)
+        #expect(links.map(\.state) == [.open, .closed, .closed, .unavailable])
+        #expect(links.map(\.spaceID) == ["sp2a", nil, nil, nil])
+        #expect(links[1].status == nil)
+        #expect(links[1].tile == HerdrAppTile(text: "Z", fill: .dim))
+
+        let dgxDown = Self.model(Self.fixtureSpaces, shared: shared, readyHosts: [Self.home])
+        #expect(dgxDown.task("a")?.links.map(\.state) == [.open, .closed, .unavailable, .unavailable])
+    }
+
+    @Test func aLinkFindsItsSpaceByMachineAndFolder() throws {
+        let shared = try Self.tasks(
+            Self.task("a", links: #"{"link":{"space":"sp0old","folder":"/src/app","name":"old"}}"#),
+            Self.task("b", links: #"{"link":{"space":"sp0old","machine":"spark","folder":"/src/app","name":"old"}}"#))
+        let model = Self.model(
+            Self.fixtureSpaces,
+            spaceFolders: [Self.home: [HerdrCoreOrganization.spaceWorkspaceID("sp2b"): "/src/app"]], shared: shared)
+        let local = try #require(model.task("a"))
+        #expect(local.links.first?.state == .open)
+        #expect(local.links.first?.spaceID == "sp2b")
+        #expect(local.links.first?.text == "web")
+        #expect(local.links.first?.tile == model.space("sp2b")?.tile)
+        #expect(local.tile.fill == model.space("sp2b")?.tile.fill)
+        #expect(model.task("b")?.links.first?.state == .closed)
+    }
+
+    @Test func onlyTheFirstLinksSpaceColoursTheTask() throws {
+        let shared = try Self.tasks(
+            Self.task(
+                "a",
+                links: #"{"link":{"space":"sp7z","folder":"/src/zed"}},{"link":{"space":"sp2a","folder":"/src/app"}}"#))
+        let model = Self.model(Self.fixtureSpaces, shared: shared)
+        #expect(model.task("a")?.links.map(\.state) == [.closed, .open])
+        #expect(model.task("a")?.tile == HerdrAppTile(text: "T", fill: .dim))
+    }
+
+    @Test func aLinkWithAPaneCarriesItAndItsStatus() throws {
+        let shared = try Self.tasks(
+            Self.task(
+                "a",
+                links: [
+                    #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-shell","label":"sh"}}"#,
+                    #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-pi","label":"pi"}}"#,
+                    #"{"link":{"space":"spark/sp9c","machine":"spark"},"pane":{"terminal":"spark/t-x","label":"x"}}"#,
+                    #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-gone","label":"old"}}"#,
+                    #"{"link":{"space":"sp2a"}}"#,
+                ].joined(separator: ",")))
+        let terminals = [
+            Self.terminal(paneID: "s1", tabPosition: 1, order: 0, terminalID: "t-shell"),
+            Self.terminal(paneID: "p1", tabPosition: 1, order: 1, agent: "pi", terminalID: "t-pi"),
+            Self.terminal(paneID: "w1", tabPosition: 1, order: 2, agent: "pi"),
+            Self.terminal(host: Self.dgx, paneID: "x1", space: "sp9c", tabPosition: 1, order: 0, terminalID: "t-x"),
+        ]
+        let agents = [Self.agent(paneID: "p1", status: .idle), Self.agent(paneID: "w1", status: .working)]
+        let model = Self.model(Self.fixtureSpaces, agents: agents, terminals: terminals, shared: shared)
+        let links = try #require(model.task("a")?.links)
+        #expect(links.map { $0.pane?.paneID } == ["s1", "p1", "x1", nil, nil])
+        #expect(links.map(\.status) == [nil, .idle, nil, .working, .working])
+        #expect(links[3].text.hasSuffix("(gone)"))
+    }
+
+    @Test func aLinkReadsAsItsNameMachineAndPane() throws {
+        let terminals = [Self.terminal(paneID: "a1", tabPosition: 1, order: 0, terminalID: "t1aa")]
+        let model = Self.model(Self.fixtureSpaces, terminals: terminals, shared: try Self.fixture())
+        #expect(model.task("t1")?.links.map(\.text) == ["app · local · tab 1 · pi", "api · spark"])
+
+        let shared = try Self.tasks(
+            Self.task(
+                "a",
+                links: [
+                    #"{"link":{"space":"sp2a"}}"#,
+                    #"{"link":{"space":"sp7z","folder":"/src/zed","name":"zebra"}}"#,
+                    #"{"link":{"space":"sp7y","folder":"/src/yak/"}}"#,
+                ].joined(separator: ",")))
+        #expect(
+            Self.model(Self.fixtureSpaces, shared: shared).task("a")?.links.map(\.text) == ["app", "zebra", "yak"])
     }
 }

@@ -831,6 +831,13 @@ final class HerdrCoreConsoleProjection: ConsoleHostProjection {
         Set((document?.spaces ?? []).filter { !$0.name.isEmpty }.map { HerdrCoreOrganization.spaceWorkspaceID($0.id) })
     }
 
+    /// Each listed space's start folder by its Workspace id.
+    var spaceFolders: [String: String] {
+        Dictionary(
+            (document?.spaces ?? []).map { (HerdrCoreOrganization.spaceWorkspaceID($0.id), $0.folder) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
     /// One `herdr-app status` at a time. It samples: the app may quit right after,
     /// and a rename sent then fails and asks again.
     func checkDesktopApp() async {

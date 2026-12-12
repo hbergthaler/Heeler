@@ -3,8 +3,9 @@ import SwiftUI
 /// The Spaces tab's list: sidebar tasks, pinned spaces, then each machine's spaces.
 struct SpacesListView: View {
     let model: SpacesTabModel
-    let selection: Binding<String?>?
+    let selection: Binding<SpacesDestination?>?
     let refresh: () async -> Void
+    let open: (ConsoleTerminal) -> Void
 
     var body: some View {
         Group {
@@ -16,7 +17,7 @@ struct SpacesListView: View {
         }
         .refreshable { await refresh() }
         .overlay {
-            if model.tasks.isEmpty, model.pinned.isEmpty, model.groups.isEmpty {
+            if !model.hasTasks, model.pinned.isEmpty, model.groups.isEmpty {
                 ContentUnavailableView(
                     "No Spaces", systemImage: ConsoleTab.spacesSymbol,
                     description: Text("The Herdr desktop app's spaces show here while their Hosts are connected."))
@@ -26,13 +27,13 @@ struct SpacesListView: View {
 
     @ViewBuilder
     private var sections: some View {
-        if !model.tasks.isEmpty {
+        if model.hasTasks {
             Section("Tasks") {
-                ForEach(model.tasks) { task in
-                    HStack(spacing: 10) {
-                        Tile(tile: task.tile)
-                        Text(verbatim: task.title)
-                    }
+                ForEach(model.tasks) { SpacesTaskRows(task: $0, selection: selection, open: open) }
+                if selection != nil {
+                    allTasks.tag(SpacesDestination.tasks)
+                } else {
+                    NavigationLink(value: SpacesDestination.tasks) { allTasks }
                 }
             }
         }
@@ -56,12 +57,16 @@ struct SpacesListView: View {
         }
     }
 
+    private var allTasks: some View {
+        Label("All Tasks", systemImage: "checklist")
+    }
+
     @ViewBuilder
     private func row(for space: SpacesTabModel.Space) -> some View {
         if selection != nil {
-            SpaceRow(space: space).tag(space.id)
+            SpaceRow(space: space).tag(SpacesDestination.space(space.id))
         } else {
-            NavigationLink(value: space.id) { SpaceRow(space: space) }
+            NavigationLink(value: SpacesDestination.space(space.id)) { SpaceRow(space: space) }
         }
     }
 }
@@ -144,14 +149,10 @@ struct SpacesTabView: View {
 
     var body: some View {
         NavigationStack {
-            SpacesListView(model: model, selection: nil, refresh: refresh)
+            SpacesListView(model: model, selection: nil, refresh: refresh, open: open)
                 .navigationTitle(ConsoleTab.spaces.title)
-                .navigationDestination(for: String.self) { id in
-                    if let space = model.space(id) {
-                        SpaceDetailView(space: space, open: open)
-                    } else {
-                        SpacesEmptyDetail()
-                    }
+                .navigationDestination(for: SpacesDestination.self) { destination in
+                    SpacesDestinationView(destination: destination, model: model, open: open)
                 }
         }
     }

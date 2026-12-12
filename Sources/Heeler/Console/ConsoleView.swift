@@ -41,7 +41,7 @@ struct ConsoleView: View {
     @State var isShowingUsageListMenu = false
     @State var usageListMenuTitleFrame: CGRect? = nil
     @State var isSpacesTabSelected = false
-    @State var spaceSelection: String? = nil
+    @State var spaceSelection: SpacesDestination? = nil
     @State var isShowingSpacesListMenu = false
     @State var spacesListMenuTitleFrame: CGRect? = nil
     @State var isShowingHostsSheet = false
