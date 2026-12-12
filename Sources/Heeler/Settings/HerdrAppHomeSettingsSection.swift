@@ -20,7 +20,41 @@ struct HerdrAppHomeSettingsSection: View {
                     "Heeler mirrors the Herdr desktop app's tasks, pinned spaces and tiles from this Host. Automatic uses the Host whose desktop app answered."
                 )
             }
+            if let home = store.homeHostID, !store.machineList.isEmpty {
+                Section {
+                    ForEach(candidates.filter { $0.id != home }) { host in
+                        Picker(host.displayName, selection: machineSelection(store, host: host.id)) {
+                            Text(automaticMachineTitle(store, host: host.id)).tag(String?.none)
+                            ForEach(store.machineList, id: \.name) { machine in
+                                Text(verbatim: machine.name).tag(String?.some(machine.name))
+                            }
+                        }
+                        .accessibilityIdentifier("settings.herdrAppMachine")
+                    }
+                } header: {
+                    Text("Desktop Machines")
+                } footer: {
+                    Text(
+                        "Heeler matches each Host to the machine the Herdr desktop app calls it, by its herdr-core or its name. Choose a machine when a match is missing or wrong."
+                    )
+                }
+            }
         }
+    }
+
+    private func machineSelection(_ store: HerdrAppSharedStore, host: Host.ID) -> Binding<String?> {
+        Binding(
+            get: {
+                guard let name = store.machineOverrides[host], store.machineList.contains(where: { $0.name == name })
+                else { return nil }
+                return name
+            },
+            set: { store.machineOverrides[host] = $0 })
+    }
+
+    private func automaticMachineTitle(_ store: HerdrAppSharedStore, host: Host.ID) -> String {
+        guard let name = store.automaticMachines.machine(of: host) else { return String(localized: "Automatic") }
+        return String(localized: "Automatic (\(name))")
     }
 
     private func selection(_ store: HerdrAppSharedStore, candidates: [Host]) -> Binding<Host.ID?> {

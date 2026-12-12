@@ -5031,6 +5031,16 @@ extension ConsoleStore: NotificationTransportProvider {
         }
     }
 
+    /// The home core's `machine.list`, over the Console's live link only; nil without one or on a failed call.
+    func readHerdrAppMachines(on hostID: Host.ID) async -> [HerdrAppMachines.Machine]? {
+        guard let session = (projections[hostID] as? HerdrCoreConsoleProjection)?.session,
+            let result = try? await session.withTransport({
+                try await $0.call("machine.list", params: .object([:]), isMutation: false)
+            })
+        else { return nil }
+        return HerdrAppMachines.list(in: result)
+    }
+
     fileprivate func withUsageHost(
         for hostID: Host.ID,
         _ operation: @escaping @Sendable (any HostServices & HostNotificationFiles) async throws -> Void

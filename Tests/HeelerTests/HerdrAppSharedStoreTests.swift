@@ -14,6 +14,8 @@ import Testing
         var reads: [Host.ID] = []
         var holdsRead = false
         var heldRead: CheckedContinuation<Void, Never>?
+        var machines: [HerdrAppMachines.Machine]?
+        var coreIDs: [Host.ID: String] = [:]
 
         init(hosts: [Host]) {
             self.hosts = hosts
@@ -26,6 +28,7 @@ import Testing
     private static let mac = Host(name: "Mac", address: "mac.local", username: "dev", serverKind: .herdrCore)
     private static let spark = Host(name: "Spark", address: "spark.local", username: "dev", serverKind: .herdrCore)
     private static let tmux = Host(name: "Box", address: "box.local", username: "dev", serverKind: .tmux)
+    private static let sparkMachine = HerdrAppMachines.Machine(name: "spark", coreID: "core-spark")
     private static let pins: [String: JSONValue] = ["launcher.pins": .array([.string("l//app")])]
 
     private let suiteName = "herdr-app-shared-\(UUID().uuidString)"
@@ -43,7 +46,9 @@ import Testing
                 box.reads.append(id)
                 if box.holdsRead { await withCheckedContinuation { box.heldRead = $0 } }
                 return try box.answer.get()
-            })
+            },
+            machines: { _ in box.machines },
+            coreID: { box.coreIDs[$0] })
     }
 
     @Test func theFirstAnsweringCoreHostBecomesHome() {
@@ -192,5 +197,56 @@ import Testing
         await store.refreshWhileShown()
         #expect(box.reads.count == 3)
         #expect(sleeps.durations == [.seconds(30), .seconds(30), .seconds(30)])
+    }
+
+    @Test func refreshKeepsTheHomesMachineList() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let box = Box(hosts: [Self.mac, Self.spark])
+        box.machines = [Self.sparkMachine]
+        let store = store(box, defaults: defaults)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(store.machineList == [Self.sparkMachine])
+
+        box.machines = nil
+        box.answer = .success(Self.pins)
+        await store.refresh()
+        #expect(store.machineList == [Self.sparkMachine])
+
+        let reloaded = self.store(box, defaults: defaults)
+        #expect(reloaded.machineList == [Self.sparkMachine])
+
+        reloaded.overrideHostID = Self.spark.id
+        #expect(reloaded.machineList.isEmpty)
+    }
+
+    @Test func machinesMatchHostsThroughTheirCores() async {
+        let box = Box(hosts: [Self.mac, Self.spark])
+        box.machines = [Self.sparkMachine]
+        box.coreIDs = [Self.spark.id: "core-spark"]
+        let store = store(box)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(store.machines.host(for: "spark") == Self.spark.id)
+        #expect(store.machines.host(for: nil) == Self.mac.id)
+    }
+
+    @Test func theMachineOverrideSurvivesANewStore() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let lab = Host(name: "Lab", address: "lab.local", username: "dev", serverKind: .herdrCore)
+        let box = Box(hosts: [Self.mac, Self.spark, lab])
+        box.machines = [Self.sparkMachine]
+        box.coreIDs = [Self.spark.id: "core-spark"]
+        let store = store(box, defaults: defaults)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        store.machineOverrides[lab.id] = "spark"
+
+        let reloaded = self.store(box, defaults: defaults)
+        #expect(reloaded.machineOverrides == [lab.id: "spark"])
+        #expect(reloaded.machines.host(for: "spark") == lab.id)
+        #expect(reloaded.automaticMachines.host(for: "spark") == Self.spark.id)
     }
 }

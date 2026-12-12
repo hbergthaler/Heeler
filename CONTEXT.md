@@ -98,6 +98,12 @@ The herdr-core Host whose Herdr desktop app's shared state Heeler mirrors:
 its tasks, pinned spaces and tiles. Detected as the Host whose desktop app
 answered, or chosen in Settings.
 
+**Desktop Machine**:
+A machine as the Herdr desktop app names it: `local` for the Herdr App Home,
+else a name from the home core's `hc machine ls`, matched to a herdr-core Host
+by core id, by name, or by the choice in Settings. Remote space, tab, pane and
+Terminal ids carry it as a `machine/` prefix.
+
 **Route**:
 One way to reach a Host: an address and port, optionally resolved from a Jump
 Host, with the first hop optionally carried by an Overlay Network. A Host lists

@@ -10,6 +10,7 @@ final class HerdrAppSharedStore {
         let hostID: Host.ID
         /// Nil for a missing file.
         let values: [String: JSONValue]?
+        var machines: [HerdrAppMachines.Machine]?
     }
 
     private struct Loaded {
@@ -25,12 +26,22 @@ final class HerdrAppSharedStore {
     private static let overrideKey = "herdr-app.home.override"
     private static let detectedKey = "herdr-app.home.detected"
     private static let recordKey = "herdr-app.shared.v1"
+    private static let machineOverridesKey = "herdr-app.machines.override"
 
     /// The Settings choice; nil is automatic.
     var overrideHostID: Host.ID? {
         didSet {
             save(overrideHostID, as: Self.overrideKey)
             dropForeignResult()
+        }
+    }
+
+    /// The Settings choice of desktop machine per Host.
+    var machineOverrides: [Host.ID: String] = [:] {
+        didSet {
+            defaults?.set(
+                Dictionary(uniqueKeysWithValues: machineOverrides.map { ($0.key.uuidString, $0.value) }),
+                forKey: Self.machineOverridesKey)
         }
     }
 
@@ -42,6 +53,8 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
     @ObservationIgnored private let isReachable: @MainActor (Host.ID) -> Bool
     @ObservationIgnored private let read: @MainActor (Host.ID) async throws -> [String: JSONValue]?
+    @ObservationIgnored private let readMachines: @MainActor (Host.ID) async -> [HerdrAppMachines.Machine]?
+    @ObservationIgnored private let coreID: @MainActor (Host.ID) -> String?
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
     init(
@@ -49,18 +62,25 @@ final class HerdrAppSharedStore {
         hosts: @escaping @MainActor () -> [Host],
         isReachable: @escaping @MainActor (Host.ID) -> Bool,
         read: @escaping @MainActor (Host.ID) async throws -> [String: JSONValue]?,
+        machines: @escaping @MainActor (Host.ID) async -> [HerdrAppMachines.Machine]? = { _ in nil },
+        coreID: @escaping @MainActor (Host.ID) -> String? = { _ in nil },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.defaults = defaults
         self.hosts = hosts
         self.isReachable = isReachable
         self.read = read
+        readMachines = machines
+        self.coreID = coreID
         self.sleep = sleep
         result = defaults?.data(forKey: Self.recordKey)
             .flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
             .map(Loaded.init)
         detectedHostID = defaults?.string(forKey: Self.detectedKey).flatMap(UUID.init(uuidString:))
         overrideHostID = defaults?.string(forKey: Self.overrideKey).flatMap(UUID.init(uuidString:))
+        let savedOverrides = defaults?.dictionary(forKey: Self.machineOverridesKey) as? [String: String] ?? [:]
+        machineOverrides = Dictionary(
+            uniqueKeysWithValues: savedOverrides.compactMap { key, name in UUID(uuidString: key).map { ($0, name) } })
     }
 
     var candidates: [Host] {
@@ -79,6 +99,17 @@ final class HerdrAppSharedStore {
         guard let result, result.record.hostID == homeHostID else { return nil }
         return result.shared
     }
+
+    /// The home core's `machine.list` as last read.
+    var machineList: [HerdrAppMachines.Machine] {
+        guard let result, result.record.hostID == homeHostID else { return [] }
+        return result.record.machines ?? []
+    }
+
+    var machines: HerdrAppMachines { machines(overrides: machineOverrides) }
+
+    /// The matches without the Settings choice.
+    var automaticMachines: HerdrAppMachines { machines(overrides: [:]) }
 
     var isFileMissing: Bool {
         guard let result, result.record.hostID == homeHostID else { return false }
@@ -110,8 +141,10 @@ final class HerdrAppSharedStore {
             } catch {
                 return
             }
+            let machines = await readMachines(hostID)
             guard homeHostID == hostID else { return }
-            let record = Record(hostID: hostID, values: values)
+            let lastMachines = result?.record.hostID == hostID ? result?.record.machines : nil
+            let record = Record(hostID: hostID, values: values, machines: machines ?? lastMachines)
             guard result?.record != record else { return }
             result = Loaded(record)
             defaults?.set(try? JSONEncoder().encode(record), forKey: Self.recordKey)
@@ -130,6 +163,13 @@ final class HerdrAppSharedStore {
                 return
             }
         }
+    }
+
+    private func machines(overrides: [Host.ID: String]) -> HerdrAppMachines {
+        HerdrAppMachines(
+            home: homeHostID, machines: machineList,
+            hosts: candidates.map { .init(id: $0.id, name: $0.hostName, coreID: coreID($0.id)) },
+            overrides: overrides)
     }
 
     private func dropForeignResult() {

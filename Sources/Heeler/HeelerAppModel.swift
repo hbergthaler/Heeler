@@ -136,7 +136,9 @@ final class HeelerAppModel {
             read: { [weak console] id in
                 guard let console else { throw TransportError.cancelled }
                 return try await console.readHerdrAppShared(on: id)
-            })
+            },
+            machines: { [weak console] id in await console?.readHerdrAppMachines(on: id) },
+            coreID: { [weak console] in console?.hostCores[$0] })
         // Installing or removing a Helper changes what the banner and Live
         // Activity gates may say, with the Console's connection unchanged.
         hostOnboarding = HostOnboardingDependencies(

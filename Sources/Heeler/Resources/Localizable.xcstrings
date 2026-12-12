@@ -23678,6 +23678,9 @@
         }
       }
     },
+    "Desktop Machines" : {
+
+    },
     "Detached" : {
 
     },
@@ -33975,6 +33978,9 @@
           }
         }
       }
+    },
+    "Heeler matches each Host to the machine the Herdr desktop app calls it, by its herdr-core or its name. Choose a machine when a match is missing or wrong." : {
+
     },
     "Heeler may not use the local network. Turn on Local Network for Heeler in Settings." : {
       "localizations" : {
