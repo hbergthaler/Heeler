@@ -233,6 +233,7 @@ struct SidebarListChoices: View {
     private static func symbol(for list: ConsoleTab) -> String {
         switch list {
         case .terminals: "terminal"
+        case .spaces: ConsoleTab.spacesSymbol
         case .github: ConsoleTab.gitHubSymbol
         case .usage: "chart.bar.xaxis"
         default: "sparkles"

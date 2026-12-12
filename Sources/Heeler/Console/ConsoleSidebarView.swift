@@ -25,10 +25,16 @@ extension ConsoleView {
             stopConnecting: { await console.cancelHostConnection($0) },
             origin: origin,
             settings: onDone == nil && settingsUnderHosts && !usesSidebarNavigation
-                ? HostListSettingsLink(
+                ? HostListPageLink(
                     page: { AnyView(settingsView(isPushed: true)) },
                     isShownInitially: hostsTabRequest?.showsSettings ?? false,
                     onShownChange: { isSettingsShownUnderHosts = $0 })
+                : nil,
+            usage: onDone == nil && usageUnderHosts
+                ? HostListPageLink(
+                    page: { AnyView(usageTab(isPushed: true)) },
+                    isShownInitially: hostsTabRequest?.showsUsage ?? false,
+                    onShownChange: { isUsageShownUnderHosts = $0 })
                 : nil,
             onDone: onDone)
         .id(hostsTabRequest?.id)
@@ -61,7 +67,9 @@ extension ConsoleView {
     }
 
     var shownSidebarLists: [ConsoleTab] {
-        var lists: [ConsoleTab] = [.agents, .terminals]
+        var lists: [ConsoleTab] = [.agents]
+        if showsSpacesTab { lists.append(.spaces) }
+        lists.append(.terminals)
         if console.isGitHubEnabled { lists.append(.github) }
         if console.isUsageEnabled { lists.append(.usage) }
         return lists
@@ -178,14 +186,14 @@ extension ConsoleView {
             set: { usageScopeHostID = $0 })
     }
 
-    func usageTab() -> some View {
-        usageTabContent()
+    func usageTab(isPushed: Bool = false) -> some View {
+        usageTabContent(isPushed: isPushed)
             .environment(\.hostAccounts, HostAccountsProvider { [console] in console.hostAccountsStore(for: $0) })
             .environment(\.usageConsole, console)
     }
 
     @ViewBuilder
-    func usageTabContent() -> some View {
+    func usageTabContent(isPushed: Bool) -> some View {
         if usesSidebarNavigation {
             NavigationSplitView {
                 AgentUsageSidebar(entries: usageEntries, scopeHostID: usageScope, metric: usageMetric)
@@ -212,7 +220,7 @@ extension ConsoleView {
         } else {
             AgentUsageTabView(
                 entries: usageEntries, scopeHostID: usageScope, metric: $usageMetric,
-                limitsRequested: $usageLimitsRequested)
+                limitsRequested: $usageLimitsRequested, isPushed: isPushed)
         }
     }
 
@@ -443,7 +451,7 @@ extension ConsoleView {
                     focus: $focusedSearch, tab: .terminals,
                     prompt: "Search Terminals", showsField: !usesSidebarNavigation))
             }
-        case .github, .usage, .hosts, .settings:
+        case .spaces, .github, .usage, .hosts, .settings:
             EmptyView()
         }
     }

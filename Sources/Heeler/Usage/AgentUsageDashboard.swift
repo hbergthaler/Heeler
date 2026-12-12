@@ -893,9 +893,12 @@ struct AgentUsageDashboard: View {
 
     private func message(_ scope: AgentUsageScope) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if entries.isEmpty, usageConsole?.everyUsageHostIsOff == true {
+            if entries.isEmpty, let usageConsole, usageConsole.everyUsageHostIsOff {
                 Text("Usage is off for every Host.")
-                NavigationLink(value: AgentUsageSettingsRoute.usage) {
+                // Not a value link: where the Hosts tab pushes this page, its path holds Host pages only.
+                NavigationLink {
+                    AgentUsageSettingsView(console: usageConsole)
+                } label: {
                     HStack(spacing: 4) {
                         Text("Usage Settings")
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold))

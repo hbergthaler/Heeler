@@ -16582,6 +16582,9 @@
     "Choose a Host" : {
 
     },
+    "Choose a space to see its tabs and panes." : {
+
+    },
     "Choose a speech service in Voice Input settings." : {
       "localizations" : {
         "ja" : {
@@ -46646,6 +46649,9 @@
         }
       }
     },
+    "No Spaces" : {
+
+    },
     "No speech was recognized." : {
       "localizations" : {
         "ja" : {
@@ -65782,6 +65788,9 @@
         }
       }
     },
+    "Spaces" : {
+
+    },
     "Spec feedback" : {
 
     },
@@ -68952,6 +68961,9 @@
           }
         }
       }
+    },
+    "Tasks" : {
+
     },
     "tcp://host:11010, one per line" : {
       "localizations" : {
@@ -72731,6 +72743,9 @@
           }
         }
       }
+    },
+    "The Herdr desktop app's spaces show here while their Hosts are connected." : {
+
     },
     "The Herdr launcher at %@ could not run. Check that this launcher exists, is executable, and can start Herdr. Pair the Host again if its path changed." : {
       "localizations" : {

@@ -161,6 +161,22 @@ struct HerdrCoreConsolePlacementTests {
         #expect(await transport.documentWrites.isEmpty)
     }
 
+    @Test func theNamedSpacesAreTheDocumentsNotTheLabelsOnly() async throws {
+        let transport = ScriptedCoreTransport(subscribeResults: [
+            Self.subscribeResult([
+                Self.record("t1", labels: Self.desktop("s1", "tb1")),
+                Self.record("t2", labels: Self.desktop("s9", "tb9")),
+            ])
+        ])
+        await transport.setDocument(Self.twoSpaces, version: 3)
+        let store = try await started(transport)
+        defer { store.setHosts([]) }
+
+        #expect(
+            store.hostNamedSpaces[host.id]
+                == [HerdrCoreOrganization.spaceWorkspaceID("s1"), HerdrCoreOrganization.spaceWorkspaceID("s2")])
+    }
+
     @Test func nothingShowsUntilTheFirstDocumentReadSettles() async throws {
         let transport = ScriptedCoreTransport(subscribeResults: [
             Self.subscribeResult([Self.record("t1", labels: Self.desktop("s1", "tb1"))])

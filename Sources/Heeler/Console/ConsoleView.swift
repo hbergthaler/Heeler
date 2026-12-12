@@ -29,6 +29,7 @@ struct ConsoleView: View {
     @State var isShowingGitHubListMenu = false
     @State var gitHubListMenuTitleFrame: CGRect? = nil
     @State var isSettingsShownUnderHosts = false
+    @State var isUsageShownUnderHosts = false
     @State var gitHubTerminalHostID: Host.ID? = nil
     @State var gitHubSelection: GitHubItemLink? = nil
     @State var gitHubSendRequest: GitHubSendRequest? = nil
@@ -39,6 +40,10 @@ struct ConsoleView: View {
     @State var usageLimitsRequested = false
     @State var isShowingUsageListMenu = false
     @State var usageListMenuTitleFrame: CGRect? = nil
+    @State var isSpacesTabSelected = false
+    @State var spaceSelection: String? = nil
+    @State var isShowingSpacesListMenu = false
+    @State var spacesListMenuTitleFrame: CGRect? = nil
     @State var isShowingHostsSheet = false
     @State var isShowingSettingsSheet = false
     @State var pendingSettingsHost: (id: Host.ID, opensHostHelper: Bool)? = nil
@@ -101,6 +106,7 @@ struct ConsoleView: View {
     @Environment(\.agentSceneRouting) var sceneRouting
     @Environment(HostUpdatesStore.self) var hostUpdates: HostUpdatesStore?
     @Environment(WhatsNewStore.self) var whatsNew: WhatsNewStore?
+    @Environment(HerdrAppSharedStore.self) var herdrAppShared: HerdrAppSharedStore?
     @Environment(\.openURL) var openURL
 
     init(
@@ -249,6 +255,8 @@ struct ConsoleView: View {
                     isSettingsShownUnderHosts = false
                     isShowingSettingsSheet = true
                     isHostsTabSelected = false
+                } else if isHostsTabSelected, isUsageShownUnderHosts {
+                    moveUsage(underHosts: false)
                 } else if isHostsTabSelected {
                     hostsTabRequest = hostsTabRequest.map {
                         ConsoleHostsTabRequest(
@@ -284,6 +292,10 @@ struct ConsoleView: View {
             Tab(ConsoleTab.agents.title, systemImage: "sparkles", value: ConsoleTab.agents) {
                 splitView(for: usesSidebarNavigation ? shownListTab : .agents)
             }
+            Tab(ConsoleTab.spaces.title, systemImage: ConsoleTab.spacesSymbol, value: ConsoleTab.spaces) {
+                MainActorContent { spacesTab() }
+            }
+            .hidden(!showsSpacesTab)
             Tab(value: ConsoleTab.terminals) {
                 if !usesSidebarNavigation {
                     splitView(for: .terminals)
@@ -301,7 +313,7 @@ struct ConsoleView: View {
             Tab(ConsoleTab.usage.title, systemImage: "chart.bar.xaxis", value: ConsoleTab.usage) {
                 MainActorContent { usageTab() }
             }
-            .hidden(!console.isUsageEnabled)
+            .hidden(!console.isUsageEnabled || usageUnderHosts)
             Tab(ConsoleTab.hosts.title, systemImage: "server.rack", value: ConsoleTab.hosts) {
                 MainActorContent {
                     hostList(
@@ -335,18 +347,27 @@ struct ConsoleView: View {
             get: {
                 if isHostsTabSelected { return .hosts }
                 if isSettingsTabSelected { return settingsUnderHosts ? .hosts : .settings }
-                if isUsageTabSelected, console.isUsageEnabled { return .usage }
+                if isUsageTabSelected, console.isUsageEnabled { return usageUnderHosts ? .hosts : .usage }
                 if isGitHubTabSelected, console.isGitHubEnabled { return .github }
+                if isSpacesTabSelected, showsSpacesTab { return .spaces }
                 return shownListTab
             },
             set: { requested in
                 var tab = requested
-                if tab == .usage && !console.isUsageEnabled || tab == .github && !console.isGitHubEnabled {
+                if tab == .usage && !console.isUsageEnabled || tab == .github && !console.isGitHubEnabled
+                    || tab == .spaces && !showsSpacesTab
+                {
                     tab = shownListTab
                 }
                 if tab == .settings, settingsUnderHosts, !usesSidebarNavigation {
                     if !isSettingsShownUnderHosts {
                         hostsTabRequest = ConsoleHostsTabRequest(showsSettings: true, origin: nil)
+                    }
+                    tab = .hosts
+                }
+                if tab == .usage, usageUnderHosts {
+                    if !isUsageShownUnderHosts {
+                        hostsTabRequest = ConsoleHostsTabRequest(showsUsage: true, origin: nil)
                     }
                     tab = .hosts
                 }
@@ -356,6 +377,7 @@ struct ConsoleView: View {
                 isSettingsTabSelected = tab == .settings
                 isUsageTabSelected = tab == .usage
                 isGitHubTabSelected = tab == .github
+                isSpacesTabSelected = tab == .spaces
                 guard tab.isList else { return }
                 if tab != leavingList, horizontalSizeClass == .regular {
                     swapListSelection(from: leavingList, to: tab)
@@ -382,7 +404,15 @@ struct ConsoleView: View {
         horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad
     }
 
-    var settingsUnderHosts: Bool { console.isUsageEnabled && console.isGitHubEnabled }
+    var showsSpacesTab: Bool { herdrAppShared?.homeHostID != nil }
+
+    var settingsUnderHosts: Bool {
+        [console.isUsageEnabled, console.isGitHubEnabled, showsSpacesTab].filter { $0 }.count >= 2
+    }
+
+    var usageUnderHosts: Bool {
+        !usesSidebarNavigation && console.isUsageEnabled && console.isGitHubEnabled && showsSpacesTab
+    }
 
     func moveSettings(underHosts: Bool) {
         guard !usesSidebarNavigation else { return }
@@ -398,6 +428,23 @@ struct ConsoleView: View {
             if isHostsTabSelected {
                 isHostsTabSelected = false
                 isSettingsTabSelected = true
+            }
+        }
+    }
+
+    func moveUsage(underHosts: Bool) {
+        if underHosts {
+            guard isUsageTabSelected else { return }
+            hostsTabRequest = ConsoleHostsTabRequest(showsUsage: true, origin: nil)
+            isUsageTabSelected = false
+            isHostsTabSelected = true
+        } else if isUsageShownUnderHosts {
+            hostsTabRequest = nil
+            hostsTabGeneration += 1
+            isUsageShownUnderHosts = false
+            if isHostsTabSelected, console.isUsageEnabled {
+                isHostsTabSelected = false
+                isUsageTabSelected = true
             }
         }
     }
@@ -451,6 +498,7 @@ struct ConsoleView: View {
             if isHostsTabSelected {
                 hostsTabGeneration += 1
                 isSettingsShownUnderHosts = false
+                isUsageShownUnderHosts = false
             }
             if isSettingsTabSelected { settingsTabGeneration += 1 }
         }
@@ -460,6 +508,7 @@ struct ConsoleView: View {
         isSettingsTabSelected = false
         isUsageTabSelected = false
         isGitHubTabSelected = false
+        isSpacesTabSelected = false
         startAgentRequest = nil
         isResumingConversation = false
         isStartingTerminal = false

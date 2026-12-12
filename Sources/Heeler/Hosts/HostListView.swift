@@ -304,7 +304,9 @@ struct HostListView: View {
     /// where it is a tab.
     private let onDone: (@MainActor () -> Void)?
     /// Settings, pushed from a gear, where it has no tab of its own.
-    private let settings: HostListSettingsLink?
+    private let settings: HostListPageLink?
+    /// Usage, pushed from a chart button, where it has no tab of its own.
+    private let usage: HostListPageLink?
     @State private var removal: HostRemovalStore
     /// What each Host was last found to run.
     private let discoveries: HostServerDiscoveryStore
@@ -353,7 +355,8 @@ struct HostListView: View {
         stopConnecting: (@MainActor @Sendable (Host.ID) async -> Void)? = nil,
         origin: HostListOrigin? = nil,
         discoveries: HostServerDiscoveryStore = .shared,
-        settings: HostListSettingsLink? = nil,
+        settings: HostListPageLink? = nil,
+        usage: HostListPageLink? = nil,
         onDone: (@MainActor () -> Void)? = nil
     ) {
         self.store = store
@@ -377,12 +380,15 @@ struct HostListView: View {
         self.origin = origin
         self.onDone = onDone
         self.settings = settings
+        self.usage = usage
         // On the stack from the first frame, so the requested detail never
         // renders with the list's back button first.
         _path = State(
             initialValue: settings?.isShownInitially == true
                 ? [.settings]
-                : Self.requestedPath(initialHostID, opensHostHelper: opensHostHelper, in: store))
+                : usage?.isShownInitially == true
+                    ? [.usage]
+                    : Self.requestedPath(initialHostID, opensHostHelper: opensHostHelper, in: store))
         _removal = State(initialValue: HostRemovalStore(store: store))
         _collapsedGroups = State(initialValue: HostHealthGroup.collapsed(in: .standard))
     }
@@ -471,11 +477,21 @@ struct HostListView: View {
                     Button("Add Host", systemImage: "plus") { isAddingHost = true }
                         .disabled(store.isCatalogUnavailable)
                 }
-                if settings != nil {
-                    // An app option, so it does not share the Hosts actions' glass.
+                if settings != nil || usage != nil {
+                    // App options, so they do not share the Hosts actions' glass.
                     if #available(iOS 26.0, *) {
                         ToolbarSpacer(.fixed, placement: .primaryAction)
                     }
+                }
+                if usage != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(ConsoleTab.usage.title, systemImage: "chart.bar.xaxis") {
+                            path = [.usage]
+                        }
+                        .accessibilityIdentifier("hosts.usage")
+                    }
+                }
+                if settings != nil {
                     ToolbarItem(placement: .primaryAction) {
                         Button(ConsoleTab.settings.title, systemImage: "gearshape") {
                             path = [.settings]
@@ -556,6 +572,9 @@ struct HostListView: View {
             .onChange(of: path.contains(.settings), initial: true) { _, isShown in
                 settings?.onShownChange(isShown)
             }
+            .onChange(of: path.contains(.usage), initial: true) { _, isShown in
+                usage?.onShownChange(isShown)
+            }
             .onChange(of: store.hosts.map(\.id)) { _, records in
                 // A Server turned off from its own page has no page left.
                 path.removeAll { route in
@@ -603,6 +622,8 @@ struct HostListView: View {
             }
         case .settings:
             settings?.page()
+        case .usage:
+            usage?.page()
         }
     }
 
@@ -836,17 +857,19 @@ enum HostDetailDestination: Hashable {
     case server(Host.ID, opensHostHelper: Bool = false)
     /// Settings, where it has no tab of its own (ADR 0065).
     case settings
+    /// Usage, where it has no tab of its own.
+    case usage
 }
 
-/// Settings as the Hosts list pushes it, when both GitHub and Usage take a
-/// tab and Settings leaves the tab bar (ADR 0065).
-struct HostListSettingsLink {
-    /// The Settings page, without a navigation stack of its own.
+/// Settings or Usage as the Hosts list pushes it, once the page leaves the
+/// tab bar (ADR 0065).
+struct HostListPageLink {
+    /// The page, without a navigation stack of its own.
     let page: @MainActor () -> AnyView
-    /// Opens the list with Settings already pushed, as when Settings was the
+    /// Opens the list with the page already pushed, as when it was the
     /// screen on show when it moved here.
     let isShownInitially: Bool
-    /// Hears whether Settings is on the list's stack.
+    /// Hears whether the page is on the list's stack.
     let onShownChange: @MainActor (Bool) -> Void
 }
 

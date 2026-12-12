@@ -3,10 +3,13 @@ import Observation
 
 /// The Console's bottom tabs (#316). Hosts is Host management, the screen
 /// the toolbar's Hosts button used to present, and Settings the sheet its
-/// gear used to. Agents and Terminals each search their own list. With both
-/// GitHub and Usage on, Settings opens from the Hosts tab instead (ADR 0065).
+/// gear used to. Agents and Terminals each search their own list. Spaces shows
+/// while there is a Herdr App Home. With two of GitHub, Usage and Spaces shown,
+/// Settings opens from the Hosts tab instead (ADR 0065), and with all three,
+/// Usage does too.
 enum ConsoleTab: String, CaseIterable, Identifiable, Sendable {
     case agents
+    case spaces
     case terminals
     case github
     case usage
@@ -18,6 +21,7 @@ enum ConsoleTab: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .agents: String(localized: "Agents")
+        case .spaces: String(localized: "Spaces")
         case .terminals: String(localized: "Terminals")
         case .github: String(localized: "GitHub")
         case .usage: String(localized: "Usage")
@@ -29,7 +33,9 @@ enum ConsoleTab: String, CaseIterable, Identifiable, Sendable {
     /// The GitHub tab's symbol, wherever the tab is named.
     static let gitHubSymbol = "arrow.triangle.pull"
 
-    /// Agents and Terminals are the lists the Console reopens on; GitHub,
+    static let spacesSymbol = "square.grid.2x2"
+
+    /// Agents and Terminals are the lists the Console reopens on; Spaces, GitHub,
     /// Usage, Hosts and Settings sit on top of the remembered one.
     var isList: Bool { self == .agents || self == .terminals }
 }

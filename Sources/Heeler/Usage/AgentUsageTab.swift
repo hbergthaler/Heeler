@@ -7,18 +7,26 @@ struct AgentUsageTabView: View {
     @Binding var scopeHostID: Host.ID?
     @Binding var metric: AgentUsageMetric
     @Binding var limitsRequested: Bool
+    /// Pushed on the Hosts tab's stack, so it brings none of its own.
+    var isPushed = false
 
     var body: some View {
-        NavigationStack {
-            AgentUsageDashboard(
-                entries: entries, scopeHostID: $scopeHostID, metric: $metric, limitsRequested: $limitsRequested)
-                .navigationTitle("Usage")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        AgentUsageScopeMenu(entries: entries, scopeHostID: $scopeHostID)
-                    }
-                }
+        if isPushed {
+            dashboard
+        } else {
+            NavigationStack { dashboard }
         }
+    }
+
+    private var dashboard: some View {
+        AgentUsageDashboard(
+            entries: entries, scopeHostID: $scopeHostID, metric: $metric, limitsRequested: $limitsRequested)
+            .navigationTitle("Usage")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    AgentUsageScopeMenu(entries: entries, scopeHostID: $scopeHostID)
+                }
+            }
     }
 }
 
