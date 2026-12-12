@@ -126,5 +126,5 @@ Heeler is SwiftUI on iOS 18+, with SSH from the repository-local `Packages/Heele
 Released on the [App Store](https://apps.apple.com/us/app/id6797263135).
 It is not yet available in every country or region; where it is missing, the
 [TestFlight](https://testflight.apple.com/join/aXSxRn4r) build stays available.
-Built for personal use first and shaped by daily driving, so expect rough edges and
+Heeler was built for personal use first and is shaped by daily use, so expect rough edges and
 fast iteration. Not affiliated with the Herdr project.
