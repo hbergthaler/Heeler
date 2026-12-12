@@ -104,6 +104,12 @@ else a name from the home core's `hc machine ls`, matched to a herdr-core Host
 by core id, by name, or by the choice in Settings. Remote space, tab, pane and
 Terminal ids carry it as a `machine/` prefix.
 
+**Tile**:
+The small square that stands for a space, a task or a launcher entry as the
+Herdr desktop app draws it: one or two letters on a colour, or one emoji without
+a background. It comes from its own icon, else its launcher entry's, else its
+name's first letter in its automatic colour.
+
 **Route**:
 One way to reach a Host: an address and port, optionally resolved from a Jump
 Host, with the first hop optionally carried by an Overlay Network. A Host lists
