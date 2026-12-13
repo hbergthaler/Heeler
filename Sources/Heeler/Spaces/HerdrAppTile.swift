@@ -96,8 +96,10 @@ struct HerdrAppTile: Equatable, Sendable {
     }
 
     static func launcher(_ entry: HerdrAppShared.LauncherList.Entry) -> HerdrAppTile? {
-        guard let icon = entry.icon, text(icon.text) != nil || color(icon.color) != nil else { return nil }
-        return HerdrAppTile(
-            text: text(icon.text) ?? avatar(of: entry.label), fill: .color(color(icon.color) ?? teal))
+        guard let icon = entry.icon else { return nil }
+        let shown = text(icon.text)
+        let hex = color(icon.color)
+        guard shown != nil || hex != nil else { return nil }
+        return HerdrAppTile(text: shown ?? avatar(of: entry.label), fill: .color(hex ?? teal))
     }
 }
