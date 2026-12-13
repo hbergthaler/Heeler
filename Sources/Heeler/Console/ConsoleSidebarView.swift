@@ -415,6 +415,9 @@ extension ConsoleView {
         case .agents:
             MainActorContent { content }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(ConsoleSpaceFilterBar(filter: listPresentation.spaceFilter) {
+                    listPresentation.clearSpaceFilter()
+                })
                 .overlay(alignment: .bottomTrailing) {
                     MainActorContent { agentHostIssueCornerOverlay }
                 }

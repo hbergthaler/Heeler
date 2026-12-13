@@ -199,12 +199,13 @@ struct SpacesDestinationView: View {
     let destination: SpacesDestination
     let model: SpacesTabModel
     let open: (ConsoleTerminal) -> Void
+    let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
         switch destination {
         case .space(let id):
             if let space = model.space(id) {
-                SpaceDetailView(space: space, open: open)
+                SpaceDetailView(space: space, open: open, showAgents: showAgents)
             } else {
                 SpacesEmptyDetail()
             }

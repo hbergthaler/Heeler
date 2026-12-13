@@ -49,6 +49,79 @@ struct ConsoleListPresentationStoreTests {
             isStatusFiltered: true) == .noSearchResults)
     }
 
+    @Test func spaceFilterNarrowsBothGroupingsUnfoldsAndPersists() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let agents = [
+            consoleAgent(host: host, paneID: "p1", status: .working),
+            consoleAgent(host: host, paneID: "p2", status: .error, workspaceID: "w2"),
+            consoleAgent(host: host, paneID: "p3", status: .idle, workspaceID: "w2"),
+            consoleAgent(host: quiet, paneID: "p1", status: .idle, workspaceID: "w2"),
+        ]
+        let store = ConsoleListPresentationStore(defaults: defaults)
+        store.setCollapsed(true, for: host.id)
+        let space = ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler")
+        store.setSpaceFilter(space)
+        let sections = store.sections(hosts: [host, quiet], agents: agents)
+        #expect(sections.map(\.hostID) == [host.id])
+        #expect(sections.first?.agents.map(\.id) == [agents[1].id, agents[2].id])
+        #expect(sections.first?.isCollapsed == false)
+        #expect(store.workspaceSections(hosts: [host, quiet], agents: agents)
+            .flatMap { $0.agents.map(\.id) } == [agents[1].id, agents[2].id])
+        #expect(ConsoleListPresentationStore(defaults: defaults).spaceFilter == space)
+
+        store.clearSpaceFilter()
+        #expect(store.spaceFilter == nil)
+        #expect(ConsoleListPresentationStore(defaults: defaults).spaceFilter == nil)
+        #expect(store.sections(hosts: [host, quiet], agents: agents).map(\.hostID) == [host.id, quiet.id])
+    }
+
+    @Test func spaceFilterDropsAHostFilterThatHidesItAndFollowsPruning() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let space = ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler")
+        let store = ConsoleListPresentationStore(defaults: defaults)
+
+        store.setHostFilter([quiet.id])
+        store.setSpaceFilter(space)
+        #expect(store.hostFilter.isEmpty)
+        store.clearSpaceFilter()
+        store.setHostFilter([host.id, quiet.id])
+        store.setSpaceFilter(space)
+        #expect(store.hostFilter == [host.id, quiet.id])
+
+        store.pruneHostFilter(keeping: [host, quiet])
+        #expect(store.spaceFilter == space)
+        store.pruneHostFilter(keeping: [quiet])
+        #expect(store.spaceFilter == nil)
+        #expect(ConsoleListPresentationStore(defaults: defaults).spaceFilter == nil)
+    }
+
+    @Test func spaceFilteredSurfaceSaysTheSpaceIsEmpty() {
+        #expect(ConsoleAgentsSurface(
+            hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            isSpaceFiltered: true) == .noAgentsInSpace)
+        #expect(ConsoleAgentsSurface(
+            hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            presentationMode: .grouped, projectedSectionCount: 0, isSpaceFiltered: true) == .noAgentsInSpace)
+        #expect(ConsoleAgentsSurface(
+            hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            searchQuery: "fix", isSpaceFiltered: true) == .noSearchResults)
+        #expect(ConsoleAgentsSurface(
+            hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            isStatusFiltered: true, isSpaceFiltered: true) == .noSearchResults)
+        #expect(ConsoleAgentsSurface(
+            hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 1,
+            isSpaceFiltered: true) == .rows)
+        #expect(ConsoleAgentsSurface(
+            hostCount: 0, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            isSpaceFiltered: true) == .noHosts)
+    }
+
     @Test func hostFilterPersistsAndPrunesRemovedHosts() throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
@@ -1277,6 +1350,57 @@ struct ConsoleListPresentationStoreTests {
         #expect(!pinPatch.updatesStatus)
         #expect(pinPatch.updatesAccessibilityValue)
         #expect(!pinPatch.updatesAccessibilityLabel)
+    }
+
+    @Test func spaceFilterNarrowsTheFlatListAndInvalidatesTheCaches() async throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture(name: "iPad WAN Studio")
+        let snapshot = SessionSnapshot.fixture(
+            agents: [
+                .fixture(paneID: "p1", status: .working, workspaceID: "w1"),
+                .fixture(paneID: "p2", status: .blocked, workspaceID: "w2"),
+                .fixture(paneID: "p3", status: .idle, workspaceID: "w1"),
+            ],
+            workspaces: [
+                .fixture(workspaceID: "w1", label: "repo-alpha"),
+                .fixture(workspaceID: "w2", label: "repo-beta"),
+            ])
+        let transport = ScriptedTransport(snapshot: snapshot)
+        let console = ConsoleStore(
+            pins: PinnedAgentsStore(defaults: defaults), rowLayouts: AgentRowLayoutStore(defaults: defaults)
+        ) { _, subscriptions in
+            EventsSession(subscriptions: subscriptions, connect: { transport }, keepalive: nil)
+        }
+        defer { console.setHosts([]) }
+        console.setHosts([host])
+        await console.resume()
+        for _ in 0..<200 where console.chatDisplayAgents.count < 3 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(console.chatDisplayAgents.count == 3)
+
+        let presentation = ConsoleListPresentationStore(defaults: defaults)
+        func counts() -> [Int] {
+            [
+                presentation.filteredAgentSlice(in: console).filteredIDs.count,
+                presentation.sectionsWithVisibleIDs(hosts: [host], console: console).visibleAgentIDs.count,
+                presentation.workspaceCardsWithVisibleIDs(hosts: [host], console: console).visibleAgentIDs.count,
+            ]
+        }
+        #expect(counts() == [3, 3, 3])
+
+        presentation.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w1", name: "repo-alpha"))
+        let slice = presentation.filteredAgentSlice(in: console)
+        #expect(Set(slice.hostFiltered.map(\.agent.paneID)) == ["p1", "p3"])
+        #expect(Set(slice.filtered.map(\.agent.paneID)) == ["p1", "p3"])
+        #expect(counts() == [2, 2, 2])
+
+        presentation.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w9", name: "empty"))
+        #expect(counts() == [0, 0, 0])
+
+        presentation.clearSpaceFilter()
+        #expect(counts() == [3, 3, 3])
     }
 
     @Test func workspaceAndAgentRowKeysIsolateSiblingAndWireRevisionChanges() throws {

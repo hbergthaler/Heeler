@@ -64,6 +64,13 @@ extension ConsoleView {
             } else {
                 ContentUnavailableView.search(text: agentSearchText)
             }
+        case .noAgentsInSpace:
+            ContentUnavailableView {
+                Label("No agents in this space.", systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("Clear Filter") { listPresentation.clearSpaceFilter() }
+                    .hoverEffect(.highlight)
+            }
         case .rows:
             if mode != .grouped && filtered.isEmpty && !visibleIssues.isEmpty {
                 ConsoleOfflineHostsEmptyView(
@@ -785,7 +792,8 @@ extension ConsoleView {
             presentationMode: mode,
             projectedSectionCount: projectedSectionCount,
             searchQuery: agentSearchText,
-            isStatusFiltered: !listPresentation.statusFilter.isEmpty)
+            isStatusFiltered: !listPresentation.statusFilter.isEmpty,
+            isSpaceFiltered: listPresentation.spaceFilter != nil)
     }
 
     var hostSections: [ConsoleHostSection] {
@@ -894,6 +902,9 @@ extension ConsoleView {
     var visibleHostIssues: [ConsoleHostStatusPresentation] {
         guard agentSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return []
+        }
+        if let space = listPresentation.spaceFilter {
+            return Self.filteredHostIssues(hosts: hosts, console: console, hostFilter: [space.hostID])
         }
         return filteredHostIssues
     }

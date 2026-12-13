@@ -9,6 +9,7 @@ Entries reference the pull request that made the change.
 
 ### Added
 
+- Show only one space's Agents in the **Agents** tab: choose **Show Agents** from a space's context menu in the **Spaces** tab or in the space itself. A chip with the space's name sits over the list until you tap it, also after a relaunch, and a space without Agents reads **No agents in this space.** (PR #TBD)
 - Open a task from the **Spaces** tab to read its description, its open subtasks with the done ones behind **Load N done**, and its links. A link opens its pane, else its space, and reads `closed`, or `unavailable` while its machine isn't connected. **All Tasks** lists the desktop's Sidebar, Backlog and Done tasks, last done first, each with its tile, its subtasks' progress such as `2/5`, its agents' status and a row per link when it has several. (PR #TBD)
 - Choose which herdr-core Host's Herdr desktop app Heeler mirrors in **Settings › Herdr App Home**, or leave it on **Automatic** to use the Host whose desktop app answered. Heeler reads the desktop app's tasks, pinned spaces and tiles from it and keeps the last copy on the device. (PR #TBD)
 - Match herdr-core Hosts to the Herdr desktop app's machines, by their herdr-core or their name, and choose another machine for a Host in **Settings › Desktop Machines**. (PR #TBD)

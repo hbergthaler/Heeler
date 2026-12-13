@@ -394,6 +394,17 @@ enum ConsoleAgentStatusFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// One space, a Workspace of a Host, that the Agents list is narrowed to.
+struct ConsoleSpaceFilter: Codable, Equatable, Sendable {
+    let hostID: Host.ID
+    let workspaceID: String
+    let name: String
+
+    func admits(_ agent: ConsoleAgent) -> Bool {
+        agent.hostID == hostID && agent.agent.workspaceID == workspaceID
+    }
+}
+
 extension Set<ConsoleAgentStatusFilter> {
     /// Empty admits everything; an unknown status shows only unfiltered.
     func admits(_ agent: ConsoleAgent) -> Bool {
@@ -503,6 +514,7 @@ final class ConsoleListPresentationStore {
         let filteredHostIDs: Set<Host.ID>
         let trimmedSearch: String
         let statusFilter: Set<ConsoleAgentStatusFilter>
+        let spaceFilter: ConsoleSpaceFilter?
     }
 
     private struct ConsoleSectionsCacheKey: Equatable {
@@ -519,6 +531,7 @@ final class ConsoleListPresentationStore {
         let filteredHostIDs: Set<Host.ID>
         let trimmedSearch: String
         let statusFilter: Set<ConsoleAgentStatusFilter>
+        let spaceFilter: ConsoleSpaceFilter?
         let collapsedHostIDs: Set<Host.ID>
     }
 
@@ -534,6 +547,7 @@ final class ConsoleListPresentationStore {
         let filteredHostIDs: Set<Host.ID>
         let trimmedSearch: String
         let statusFilter: Set<ConsoleAgentStatusFilter>
+        let spaceFilter: ConsoleSpaceFilter?
         let collapsedWorkspaceIDs: Set<ConsoleWorkspaceSection.ID>
     }
 
@@ -745,6 +759,7 @@ final class ConsoleListPresentationStore {
     ) -> FilteredAgentSlice {
         let freezeGen = orderFreezeGeneration
         let statusFilter = self.statusFilter
+        let spaceFilter = self.spaceFilter
         _ = console.chatDisplayAgents
         let agentsRevision = console.chatDisplayAgentsRevision
         let pinsRevision = console.pins.revision
@@ -758,16 +773,17 @@ final class ConsoleListPresentationStore {
             agentsRevision: agentsRevision,
             filteredHostIDs: filteredHostIDs,
             trimmedSearch: trimmedSearch,
-            statusFilter: statusFilter)
+            statusFilter: statusFilter,
+            spaceFilter: spaceFilter)
         if let cached = cachedFilteredSlice, cached.key == key {
             return cached.value
         }
         return PerfTrace.span("console.list.filtered-agents") {
             let ordered = orderedAgents(in: console, searchQuery: trimmedSearch)
-            let hostFiltered =
-                filteredHostIDs.isEmpty
-                ? ordered
-                : ordered.filter { filteredHostIDs.contains($0.hostID) }
+            let hostFiltered = ordered.filter {
+                (filteredHostIDs.isEmpty || filteredHostIDs.contains($0.hostID))
+                    && spaceFilter?.admits($0) ?? true
+            }
             let searched =
                 trimmedSearch.isEmpty
                 ? hostFiltered
@@ -909,7 +925,7 @@ final class ConsoleListPresentationStore {
         filteredHostIDs: Set<Host.ID> = [], searchQuery: String = ""
     ) -> [ConsoleWorkspaceSection] {
         let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !statusFilter.isEmpty
+            || !statusFilter.isEmpty || spaceFilter != nil
         let effectiveAgents = orderedAgents(agents, searchQuery: searchQuery)
         let collapsedIDs = collapsedWorkspaceIDs
         let searched = searchedAgents(effectiveAgents, searchQuery: searchQuery)
@@ -1095,6 +1111,7 @@ final class ConsoleListPresentationStore {
     private static let collapsedWorkspacesDefaultsKey = "console-list.collapsed-workspaces"
     private static let hostFilterDefaultsKey = "console-list.host-filter"
     private static let statusFilterDefaultsKey = "console-list.status-filter"
+    private static let spaceFilterDefaultsKey = "console-list.space-filter"
 
     /// The Hosts both lists show, held as the records of their Servers: a
     /// record's id outlasts an edit of its Host, and any one of them selects
@@ -1129,6 +1146,9 @@ final class ConsoleListPresentationStore {
     /// what All Hosts shows while reading as filtered, with nothing to clear
     /// it, and would hide a Host added later.
     func pruneHostFilter(keeping hosts: [Host]) {
+        if let spaceFilter, !hosts.contains(where: { $0.id == spaceFilter.hostID }) {
+            clearSpaceFilter()
+        }
         let machines = HostMachine.grouped(hosts)
         guard machines.count > 1 else {
             clearHostFilter()
@@ -1165,6 +1185,27 @@ final class ConsoleListPresentationStore {
         defaults.removeObject(forKey: Self.statusFilterDefaultsKey)
     }
 
+    /// The one space the Agents list shows; nil shows every space.
+    private(set) var spaceFilter: ConsoleSpaceFilter?
+
+    /// Drops a Host filter that would hide the space.
+    func setSpaceFilter(_ filter: ConsoleSpaceFilter) {
+        guard spaceFilter != filter else { return }
+        clearFrozenRanks()
+        if !hostFilter.isEmpty && !hostFilter.contains(filter.hostID) {
+            clearHostFilter()
+        }
+        spaceFilter = filter
+        defaults.set(try? JSONEncoder().encode(filter), forKey: Self.spaceFilterDefaultsKey)
+    }
+
+    func clearSpaceFilter() {
+        guard spaceFilter != nil else { return }
+        clearFrozenRanks()
+        spaceFilter = nil
+        defaults.removeObject(forKey: Self.spaceFilterDefaultsKey)
+    }
+
     private(set) var mode: ConsoleListPresentationMode
     private var collapsedHostIDs: Set<Host.ID>
     private var collapsedWorkspaceIDs: Set<ConsoleWorkspaceSection.ID>
@@ -1188,6 +1229,8 @@ final class ConsoleListPresentationStore {
         statusFilter = Set(
             (defaults.stringArray(forKey: Self.statusFilterDefaultsKey) ?? [])
                 .compactMap(ConsoleAgentStatusFilter.init(rawValue:)))
+        spaceFilter = defaults.data(forKey: Self.spaceFilterDefaultsKey)
+            .flatMap { try? JSONDecoder().decode(ConsoleSpaceFilter.self, from: $0) }
     }
 
     func select(_ mode: ConsoleListPresentationMode) {
@@ -1255,6 +1298,7 @@ final class ConsoleListPresentationStore {
     ) -> (sections: [ConsoleHostSection], visibleAgentIDs: [ConsoleAgent.ID]) {
         let freezeGen = orderFreezeGeneration
         let statusFilter = self.statusFilter
+        let spaceFilter = self.spaceFilter
         let collapsedHosts = self.collapsedHostIDs
         _ = console.chatDisplayAgents
         let agentsRevision = console.chatDisplayAgentsRevision
@@ -1277,6 +1321,7 @@ final class ConsoleListPresentationStore {
             filteredHostIDs: filteredHostIDs,
             trimmedSearch: trimmedSearch,
             statusFilter: statusFilter,
+            spaceFilter: spaceFilter,
             collapsedHostIDs: collapsedHosts)
         if let cached = cachedConsoleSections, cached.key == key {
             return (cached.sections, cached.visibleAgentIDs)
@@ -1322,6 +1367,7 @@ final class ConsoleListPresentationStore {
     ) -> (cards: [ConsoleWorkspaceCard], visibleAgentIDs: [ConsoleAgent.ID]) {
         let freezeGen = orderFreezeGeneration
         let statusFilter = self.statusFilter
+        let spaceFilter = self.spaceFilter
         let collapsedWorkspaces = self.collapsedWorkspaceIDs
         _ = console.chatDisplayAgents
         let agentsRevision = console.chatDisplayAgentsRevision
@@ -1341,6 +1387,7 @@ final class ConsoleListPresentationStore {
             filteredHostIDs: filteredHostIDs,
             trimmedSearch: trimmedSearch,
             statusFilter: statusFilter,
+            spaceFilter: spaceFilter,
             collapsedWorkspaceIDs: collapsedWorkspaces)
         if let cached = cachedConsoleWorkspaceCards, cached.key == key {
             return (cached.cards, cached.visibleAgentIDs)
@@ -1376,7 +1423,7 @@ final class ConsoleListPresentationStore {
     ) -> [ConsoleHostSection] {
         // A status filter narrows like a query: only matches, never folded away.
         let isNarrowed = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !statusFilter.isEmpty
+            || !statusFilter.isEmpty || spaceFilter != nil
         let effectiveAgents = orderedAgents(agents, searchQuery: searchQuery)
         let searched = searchedAgents(effectiveAgents, searchQuery: searchQuery)
         let agentsByHost = Dictionary(grouping: searched, by: \.hostID)
@@ -1430,11 +1477,12 @@ final class ConsoleListPresentationStore {
         }
     }
 
-    /// `agents` that the search and the status filter keep, in order.
+    /// `agents` that the search, the status filter and the space filter keep, in order.
     private func searchedAgents(_ agents: [ConsoleAgent], searchQuery: String) -> [ConsoleAgent] {
         let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         return agents.filter {
             (trimmedQuery.isEmpty || $0.matchesAgentSearch(trimmedQuery)) && statusFilter.admits($0)
+                && spaceFilter?.admits($0) ?? true
         }
     }
 

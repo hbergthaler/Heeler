@@ -17439,6 +17439,9 @@
     "Clear these variables with tmux set-environment -gu or restart the Tmux server from your own terminal. Heeler does not restart it." : {
 
     },
+    "Clears the space filter." : {
+
+    },
     "Close" : {
       "localizations" : {
         "ja" : {
@@ -45214,6 +45217,9 @@
           }
         }
       }
+    },
+    "No agents in this space." : {
+
     },
     "No Agents on %@" : {
       "localizations" : {

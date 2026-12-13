@@ -163,6 +163,49 @@ struct ConsoleListFilterChoices: View {
     }
 }
 
+/// The space filter's chip over the Agents list, which clears the filter.
+struct ConsoleSpaceFilterBar: ViewModifier {
+    let filter: ConsoleSpaceFilter?
+    let clear: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // Always applied, empty without a filter: a modifier added and
+        // removed would make the list a new view.
+        if #available(iOS 26.0, *) {
+            content.safeAreaBar(edge: .top, alignment: .leading) { chip }
+        } else {
+            content.safeAreaInset(edge: .top, alignment: .leading, spacing: 0) { chip }
+        }
+    }
+
+    @ViewBuilder
+    private var chip: some View {
+        if let filter {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy) { clear() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: filter.name)
+                        .lineLimit(1)
+                    Image(systemName: "xmark")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.accentColor.opacity(0.15), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityHint("Clears the space filter.")
+            .accessibilityIdentifier("agents.space-filter.clear")
+            .padding(.horizontal, 16)
+            .padding(.bottom, 6)
+        }
+    }
+}
+
 struct SidebarListMenu: View {
     let shown: ConsoleTab
     let lists: [ConsoleTab]

@@ -314,12 +314,14 @@ struct ConsoleHostIssueSummary: Equatable {
 /// projected: empty and disconnected Hosts remain visible as sections rather
 /// than collapsing into the flat-list empty claim. With none projected, as
 /// when every Host is connected and lists nothing it could start more of,
-/// it takes the flat list's empty claims.
+/// it takes the flat list's empty claims. A space filter with no match says the
+/// space is empty unless a search or status filter also narrows the list.
 enum ConsoleAgentsSurface: Equatable {
     case noHosts
     case noAgents
     case noAgentsOnHost(String)
     case noSearchResults
+    case noAgentsInSpace
     case rows
 
     init(
@@ -330,7 +332,8 @@ enum ConsoleAgentsSurface: Equatable {
         presentationMode: ConsoleListPresentationMode = .flat,
         projectedSectionCount: Int = 0,
         searchQuery: String = "",
-        isStatusFiltered: Bool = false
+        isStatusFiltered: Bool = false,
+        isSpaceFiltered: Bool = false
     ) {
         let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || isStatusFiltered
@@ -342,6 +345,8 @@ enum ConsoleAgentsSurface: Equatable {
         } else if isEmpty {
             if isSearching {
                 self = .noSearchResults
+            } else if isSpaceFiltered {
+                self = .noAgentsInSpace
             } else if let filteredHostName {
                 self = .noAgentsOnHost(filteredHostName)
             } else {

@@ -18,6 +18,14 @@ extension ConsoleView {
         detailDidOpenFromSidebar()
     }
 
+    func showAgents(of row: HerdrAppSpaceList.Row) {
+        listPresentation.setSpaceFilter(
+            ConsoleSpaceFilter(hostID: row.hostID, workspaceID: row.workspaceID, name: row.name))
+        selectedTab.wrappedValue = .agents
+        // A narrow layout lands on the list, not on an Agent left open there.
+        if horizontalSizeClass != .regular { clearSelection() }
+    }
+
     @ViewBuilder
     func spacesTab() -> some View {
         let model = spacesModel
@@ -25,7 +33,8 @@ extension ConsoleView {
             if usesSidebarNavigation {
                 NavigationSplitView {
                     SpacesListView(
-                        model: model, selection: $spaceSelection, refresh: refreshSpaces, open: openSpacePane)
+                        model: model, selection: $spaceSelection, refresh: refreshSpaces, open: openSpacePane,
+                        showAgents: showAgents)
                         .environment(\.isSidebarColumn, true)
                         .modifier(SidebarListChrome(
                             shown: .spaces, lists: shownSidebarLists,
@@ -35,13 +44,17 @@ extension ConsoleView {
                     NavigationStack {
                         Group {
                             if let spaceSelection {
-                                SpacesDestinationView(destination: spaceSelection, model: model, open: openSpacePane)
+                                SpacesDestinationView(
+                                    destination: spaceSelection, model: model, open: openSpacePane,
+                                    showAgents: showAgents)
                             } else {
                                 SpacesEmptyDetail()
                             }
                         }
                         .navigationDestination(for: SpacesDestination.self) { destination in
-                            SpacesDestinationView(destination: destination, model: model, open: openSpacePane)
+                            SpacesDestinationView(
+                                destination: destination, model: model, open: openSpacePane,
+                                showAgents: showAgents)
                         }
                     }
                     .id(spaceSelection)
@@ -52,7 +65,7 @@ extension ConsoleView {
                 }
                 .toolbarVisibility(.hidden, for: .tabBar)
             } else {
-                SpacesTabView(model: model, refresh: refreshSpaces, open: openSpacePane)
+                SpacesTabView(model: model, refresh: refreshSpaces, open: openSpacePane, showAgents: showAgents)
             }
         }
         .task { await herdrAppShared?.refreshWhileShown() }

@@ -6,6 +6,7 @@ struct SpacesListView: View {
     let selection: Binding<SpacesDestination?>?
     let refresh: () async -> Void
     let open: (ConsoleTerminal) -> Void
+    let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
         Group {
@@ -65,8 +66,10 @@ struct SpacesListView: View {
     private func row(for space: SpacesTabModel.Space) -> some View {
         if selection != nil {
             SpaceRow(space: space).tag(SpacesDestination.space(space.id))
+                .contextMenu { Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) } }
         } else {
             NavigationLink(value: SpacesDestination.space(space.id)) { SpaceRow(space: space) }
+                .contextMenu { Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) } }
         }
     }
 }
@@ -100,6 +103,7 @@ private struct SpaceRow: View {
 struct SpaceDetailView: View {
     let space: SpacesTabModel.Space
     let open: (ConsoleTerminal) -> Void
+    let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
         List {
@@ -120,6 +124,11 @@ struct SpaceDetailView: View {
         }
         .navigationTitle(space.row.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) }
+            }
+        }
     }
 
     @ViewBuilder
@@ -146,13 +155,15 @@ struct SpacesTabView: View {
     let model: SpacesTabModel
     let refresh: () async -> Void
     let open: (ConsoleTerminal) -> Void
+    let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
         NavigationStack {
-            SpacesListView(model: model, selection: nil, refresh: refresh, open: open)
+            SpacesListView(model: model, selection: nil, refresh: refresh, open: open, showAgents: showAgents)
                 .navigationTitle(ConsoleTab.spaces.title)
                 .navigationDestination(for: SpacesDestination.self) { destination in
-                    SpacesDestinationView(destination: destination, model: model, open: open)
+                    SpacesDestinationView(
+                        destination: destination, model: model, open: open, showAgents: showAgents)
                 }
         }
     }
