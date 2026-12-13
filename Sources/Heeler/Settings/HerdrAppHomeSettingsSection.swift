@@ -11,7 +11,7 @@ struct HerdrAppHomeSettingsSection: View {
                 Picker("Herdr App Home", selection: selection(store, candidates: candidates)) {
                     Text(automaticTitle(store, candidates: candidates)).tag(Host.ID?.none)
                     ForEach(candidates) { host in
-                        Text(host.hostName).tag(Host.ID?.some(host.id))
+                        Text(host.displayName).tag(Host.ID?.some(host.id))
                     }
                 }
                 .accessibilityIdentifier("settings.herdrAppHome")
@@ -70,6 +70,6 @@ struct HerdrAppHomeSettingsSection: View {
         guard let detected = candidates.first(where: { $0.id == store.detectedHostID }) else {
             return String(localized: "Automatic")
         }
-        return String(localized: "Automatic (\(detected.hostName))")
+        return String(localized: "Automatic (\(detected.displayName))")
     }
 }
