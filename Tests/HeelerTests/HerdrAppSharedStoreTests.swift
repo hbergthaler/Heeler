@@ -253,6 +253,77 @@ import Testing
         #expect(self.store(box, defaults: defaults).shared == nil)
     }
 
+    /// Edit Host keeps the Host's id, so a home edited to sign in as another
+    /// user is another account: what was read as the previous user shows no
+    /// more, also in a new store.
+    @Test func aHomeEditedToAnotherUserNoLongerShowsTheLastResult() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let box = Box(hosts: [Self.mac])
+        box.answer = .success(Self.pins)
+        box.machines = [Self.sparkMachine]
+        let store = store(box, defaults: defaults)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(store.shared == HerdrAppShared(values: Self.pins))
+        #expect(store.machineList == [Self.sparkMachine])
+
+        var edited = Self.mac
+        edited.username = "ops"
+        box.hosts = [edited]
+        #expect(store.homeHostID == Self.mac.id)
+        #expect(store.shared == nil)
+        #expect(store.machineList.isEmpty)
+        #expect(self.store(box, defaults: defaults).shared == nil)
+    }
+
+    /// The copy goes once the home signs in as another user, so a failed read
+    /// as the new user leaves nothing, not even for the previous user.
+    @Test func aFailedReadAsTheNewUserDropsTheLastResult() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let box = Box(hosts: [Self.mac])
+        box.answer = .success(nil)
+        let store = store(box, defaults: defaults)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(store.isFileMissing)
+
+        var edited = Self.mac
+        edited.username = "ops"
+        box.hosts = [edited]
+        #expect(!store.isFileMissing)
+        box.answer = .failure(Failure())
+        await store.refresh()
+        #expect(box.reads == [Self.mac.id, Self.mac.id])
+
+        box.hosts = [Self.mac]
+        #expect(store.shared == nil)
+        #expect(!store.isFileMissing)
+        #expect(self.store(box, defaults: defaults).shared == nil)
+    }
+
+    /// A copy saved before copies named their user is no account's.
+    @Test func aCopySavedWithoutItsUserIsDropped() throws {
+        struct FormerRecord: Encodable {
+            let hostID: Host.ID
+            let values: [String: JSONValue]?
+        }
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let box = Box(hosts: [Self.mac])
+        self.store(box, defaults: defaults).desktopAppsAnswered(on: [Self.mac.id])
+        defaults.set(
+            try JSONEncoder().encode(FormerRecord(hostID: Self.mac.id, values: Self.pins)),
+            forKey: "herdr-app.shared.v1")
+
+        let store = self.store(box, defaults: defaults)
+        #expect(store.homeHostID == Self.mac.id)
+        #expect(store.shared == nil)
+        #expect(!store.isFileMissing)
+        #expect(defaults.data(forKey: "herdr-app.shared.v1") == nil)
+    }
+
     @Test func refreshWhileShownReadsEvery30Seconds() async {
         let box = Box(hosts: [Self.mac])
         final class Sleeps: @unchecked Sendable {

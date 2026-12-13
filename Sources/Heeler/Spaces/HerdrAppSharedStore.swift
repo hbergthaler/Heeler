@@ -8,6 +8,10 @@ import Observation
 final class HerdrAppSharedStore {
     private struct Record: Codable, Equatable {
         let hostID: Host.ID
+        /// The SSH user the Host signed in as when the read began. Edit Host
+        /// keeps the id, so a Host edited to sign in as another user is another
+        /// account: the copy shows and stays only while it signs in as this one.
+        let username: String
         /// Nil for a missing file.
         let values: [String: JSONValue]?
         var machines: [HerdrAppMachines.Machine]?
@@ -48,8 +52,8 @@ final class HerdrAppSharedStore {
     private(set) var detectedHostID: Host.ID?
     private var result: Loaded?
 
-    /// The running read and the Host it reads.
-    @ObservationIgnored private var reading: (hostID: Host.ID, task: Task<Void, Never>)?
+    /// The running read, and the Host and user it reads as.
+    @ObservationIgnored private var reading: (hostID: Host.ID, username: String, task: Task<Void, Never>)?
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
     @ObservationIgnored private let isReachable: @MainActor (Host.ID) -> Bool
@@ -74,9 +78,12 @@ final class HerdrAppSharedStore {
         readMachines = machines
         self.coreID = coreID
         self.sleep = sleep
-        result = defaults?.data(forKey: Self.recordKey)
-            .flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
-            .map(Loaded.init)
+        let saved = defaults?.data(forKey: Self.recordKey)
+        let record = saved.flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
+        // A record this build cannot decode, as one saved before records named
+        // their user, goes.
+        if saved != nil, record == nil { defaults?.removeObject(forKey: Self.recordKey) }
+        result = record.map(Loaded.init)
         detectedHostID = defaults?.string(forKey: Self.detectedKey).flatMap(UUID.init(uuidString:))
         overrideHostID = defaults?.string(forKey: Self.overrideKey).flatMap(UUID.init(uuidString:))
         let savedOverrides = defaults?.dictionary(forKey: Self.machineOverridesKey) as? [String: String] ?? [:]
@@ -95,17 +102,25 @@ final class HerdrAppSharedStore {
         return nil
     }
 
-    /// Nil until the home Host was read.
-    var shared: HerdrAppShared? {
-        guard let result, result.record.hostID == homeHostID else { return nil }
-        return result.shared
+    /// The home Host as the catalog has it now, with the user it signs in as.
+    private var homeHost: Host? {
+        homeHostID.flatMap { id in candidates.first { $0.id == id } }
     }
 
-    /// The home core's `machine.list` as last read.
-    var machineList: [HerdrAppMachines.Machine] {
-        guard let result, result.record.hostID == homeHostID else { return [] }
-        return result.record.machines ?? []
+    /// The last read while it is the home Host's, read as the user that Host
+    /// signs in as now.
+    private var homeResult: Loaded? {
+        guard let result, let homeHost, result.record.hostID == homeHost.id,
+            result.record.username == homeHost.username
+        else { return nil }
+        return result
     }
+
+    /// Nil until the home Host was read as the user it signs in as.
+    var shared: HerdrAppShared? { homeResult?.shared }
+
+    /// The home core's `machine.list` as last read.
+    var machineList: [HerdrAppMachines.Machine] { homeResult?.record.machines ?? [] }
 
     var machines: HerdrAppMachines { machines(overrides: machineOverrides) }
 
@@ -113,8 +128,8 @@ final class HerdrAppSharedStore {
     var automaticMachines: HerdrAppMachines { machines(overrides: [:]) }
 
     var isFileMissing: Bool {
-        guard let result, result.record.hostID == homeHostID else { return false }
-        return result.record.values == nil
+        guard let homeResult else { return false }
+        return homeResult.record.values == nil
     }
 
     /// The detection is remembered: a Host answering later changes nothing
@@ -129,13 +144,19 @@ final class HerdrAppSharedStore {
     }
 
     func refresh() async {
-        // A read for a Host that stopped being home stores nothing, so the
-        // new home is read after it.
+        // A read for a Host that stopped being home, or for a user it no longer
+        // signs in as, stores nothing, so the home is read after it.
         while let running = reading {
             await running.task.value
-            if running.hostID == homeHostID { return }
+            if running.hostID == homeHostID, running.username == homeHost?.username { return }
         }
-        guard let hostID = homeHostID, isReachable(hostID) else { return }
+        guard let home = homeHost else { return }
+        // A copy of another Host, or read as another user, goes, also when
+        // this read fails or the Host is out of reach.
+        dropForeignResult()
+        guard isReachable(home.id) else { return }
+        let hostID = home.id
+        let username = home.username
         let reading = Task {
             defer { self.reading = nil }
             let values: [String: JSONValue]?
@@ -145,14 +166,15 @@ final class HerdrAppSharedStore {
                 return
             }
             let machines = await readMachines(hostID)
-            guard homeHostID == hostID else { return }
-            let lastMachines = result?.record.hostID == hostID ? result?.record.machines : nil
-            let record = Record(hostID: hostID, values: values, machines: machines ?? lastMachines)
+            guard homeHostID == hostID, homeHost?.username == username else { return }
+            let lastMachines = homeResult?.record.machines
+            let record = Record(
+                hostID: hostID, username: username, values: values, machines: machines ?? lastMachines)
             guard result?.record != record else { return }
             result = Loaded(record)
             defaults?.set(try? JSONEncoder().encode(record), forKey: Self.recordKey)
         }
-        self.reading = (hostID: hostID, task: reading)
+        self.reading = (hostID: hostID, username: username, task: reading)
         await reading.value
     }
 
@@ -175,9 +197,11 @@ final class HerdrAppSharedStore {
             overrides: overrides)
     }
 
+    /// Drops the last read unless it is the home Host's, read as the user
+    /// that Host signs in as now.
     private func dropForeignResult() {
-        guard let result, result.record.hostID != homeHostID else { return }
-        self.result = nil
+        guard result != nil, homeResult == nil else { return }
+        result = nil
         defaults?.removeObject(forKey: Self.recordKey)
     }
 
