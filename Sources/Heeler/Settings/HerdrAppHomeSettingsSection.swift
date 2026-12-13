@@ -56,7 +56,7 @@ struct HerdrAppHomeSettingsSection: View {
     }
 
     private func automaticMachineTitle(_ store: HerdrAppSharedStore, host: Host.ID) -> String {
-        guard let name = store.automaticMachines.machine(of: host) else { return String(localized: "Automatic") }
+        guard let name = store.automaticMachine(of: host) else { return String(localized: "Automatic") }
         return String(localized: "Automatic (\(name))")
     }
 

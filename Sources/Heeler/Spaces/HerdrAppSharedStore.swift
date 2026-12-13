@@ -206,8 +206,11 @@ final class HerdrAppSharedStore {
 
     var machines: HerdrAppMachines { machines(overrides: machineOverrides) }
 
-    /// The matches without the Settings choice.
-    var automaticMachines: HerdrAppMachines { machines(overrides: [:]) }
+    /// The machine `host` gets on Automatic: the matches with every Settings choice
+    /// but `host`'s own, so a machine another Host chose is not named as `host`'s.
+    func automaticMachine(of host: Host.ID) -> String? {
+        machines(overrides: machineOverrides.filter { $0.key != host }).machine(of: host)
+    }
 
     var isFileMissing: Bool {
         guard let homeResult else { return false }

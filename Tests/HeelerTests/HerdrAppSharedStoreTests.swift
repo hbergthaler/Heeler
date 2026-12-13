@@ -484,7 +484,25 @@ import Testing
         let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
         #expect(reloaded.machineOverrides == [lab.id: Self.sparkMachine.coreID])
         #expect(reloaded.machines.host(for: "spark") == lab.id)
-        #expect(reloaded.automaticMachines.host(for: "spark") == Self.spark.id)
+        // Lab's Automatic label leaves Lab's own choice out, and without it Spark's core claims spark.
+        #expect(reloaded.automaticMachine(of: lab.id) == nil)
+    }
+
+    /// A Host's Automatic label names the machine the Host gets on Automatic, so
+    /// every other Host's choice applies: while Lab holds spark, Spark's names none.
+    @Test func theAutomaticLabelNamesNoMachineAnotherHostChose() async {
+        let lab = Host(name: "Lab", address: "lab.local", username: "dev", serverKind: .herdrCore)
+        let box = Box(hosts: [Self.mac, Self.spark, lab])
+        box.machines = [Self.sparkMachine]
+        box.coreIDs = [Self.spark.id: Self.sparkMachine.coreID]
+        let store = store(box)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(store.automaticMachine(of: Self.spark.id) == Self.sparkMachine.name)
+
+        store.setMachineOverride(Self.sparkMachine.coreID, for: lab.id)
+        #expect(store.machines.machine(of: Self.spark.id) == nil)
+        #expect(store.automaticMachine(of: Self.spark.id) == nil)
     }
 
     /// A machine override is the chosen machine's core id, since a name is only
