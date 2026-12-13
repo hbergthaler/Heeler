@@ -79,14 +79,10 @@ struct HerdrAppTile: Equatable, Sendable {
         -> HerdrAppTile
     {
         let own = shared.spaceIcons[id]
-        var entry: HerdrAppShared.Icon?
-        if isNamed {
-            for list in shared.launchers where list.machine == machine {
-                for candidate in list.entries where candidate.label == name {
-                    if let icon = candidate.icon { entry = icon }
-                }
-            }
-        }
+        let entry = isNamed
+            ? shared.launchers.filter { $0.machine == machine }.flatMap(\.entries)
+                .last { $0.label == name && $0.icon != nil }?.icon
+            : nil
         let stored = [own?.color, entry?.color].compactMap { $0 }.first { !$0.isEmpty }
         let fill = color(stored) ?? color(shared.spaceColors[id] ?? "ansi6") ?? teal
         return HerdrAppTile(
