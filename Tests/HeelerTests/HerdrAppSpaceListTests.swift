@@ -85,14 +85,16 @@ import Testing
                 Self.home: [
                     Self.space("wt1", "feat", order: 0), Self.space("sp2a", "dotfiles", order: 1),
                     Self.space("wt2", "fix", order: 2), Self.space("sp2b", "dotfiles", order: 3),
-                    Self.space("wt3", "orphan", order: 4),
+                    Self.space("wt3", "orphan", order: 4), Self.space("sp2c", "app", order: 5),
+                    Self.space("wt4", "ui", order: 6),
                 ],
                 Self.dgx: [Self.space("sp9c", "dotfiles", order: 0)],
             ],
-            shared: #"{"space.worktrees":{"wt1":"dotfiles","wt2":"dotfiles","wt3":"closed"}}"#)
+            shared: #"{"space.worktrees":{"wt1":"dotfiles","wt2":"dotfiles","wt3":"closed","wt4":"app"}}"#)
+        // Checkouts of two names have worktrees, so each worktree must nest under its own checkout only.
         let rows = try #require(list.groups.first?.rows)
-        #expect(rows.map(\.id) == ["sp2a", "wt1", "wt2", "sp2b", "wt3"])
-        #expect(rows.map(\.isNested) == [false, true, true, false, false])
+        #expect(rows.map(\.id) == ["sp2a", "wt1", "wt2", "sp2b", "wt3", "sp2c", "wt4"])
+        #expect(rows.map(\.isNested) == [false, true, true, false, false, false, true])
         #expect(list.groups.last?.rows.map(\.isNested) == [false])
         #expect(rows.allSatisfy { $0.origin == nil })
     }
