@@ -39,15 +39,11 @@ struct SpacesListView: View {
             }
         }
         ForEach(Array(model.groups.enumerated()), id: \.offset) { _, group in
-            if let title = group.title {
-                Section {
-                    ForEach(group.spaces) { row(for: $0) }
-                } header: {
+            Section {
+                ForEach(group.spaces) { row(for: $0) }
+            } header: {
+                if let title = group.title {
                     Text(verbatim: title)
-                }
-            } else {
-                Section {
-                    ForEach(group.spaces) { row(for: $0) }
                 }
             }
         }
