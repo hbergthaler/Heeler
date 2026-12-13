@@ -113,7 +113,10 @@ struct SpaceDetailView: View {
                         Button {
                             open(pane.terminal)
                         } label: {
+                            // The whole row opens the pane, not just its text.
                             label(for: pane)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
