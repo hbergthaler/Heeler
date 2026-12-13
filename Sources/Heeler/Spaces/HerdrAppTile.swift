@@ -51,8 +51,6 @@ struct HerdrAppTile: Equatable, Sendable {
         let isEmoji: Bool
         if "#*0123456789".unicodeScalars.contains(first) {
             isEmoji = scalars.last == "\u{20E3}"
-        } else if first.isASCII {
-            isEmoji = false
         } else {
             let properties = first.properties
             isEmoji =
