@@ -63,6 +63,24 @@ import Testing
         #expect(HerdrAppTile.avatar(of: "") == "?")
     }
 
+    @Test func textIsCutByCodePointsAsOnTheDesktop() {
+        // The desktop's `[...s]` keeps two code points, not two glyphs: a letter and its mark are already two.
+        #expect(HerdrAppTile.text("e\u{301}x") == "e\u{301}")
+        #expect(HerdrAppTile.text("\u{915}\u{93F}\u{924}\u{93E}") == "\u{915}\u{93F}")
+        #expect(HerdrAppTile.text("a👩\u{200D}💻") == "a👩")
+        #expect(HerdrAppTile.text("\u{231A}\u{FE0E} timers") == "\u{231A}\u{FE0E}")
+        #expect(HerdrAppTile.avatar(of: "U\u{308}bungen") == "U")
+    }
+
+    @Test func textSizeCountsCodePointsUnlessItIsAnEmoji() {
+        #expect(HerdrAppTile(text: "W", fill: .dim).textSize == 10.5)
+        #expect(HerdrAppTile(text: "ab", fill: .dim).textSize == 8.5)
+        #expect(HerdrAppTile(text: "e\u{301}", fill: .dim).textSize == 8.5)
+        #expect(HerdrAppTile(text: "\u{231A}\u{FE0E}", fill: .dim).textSize == 8.5)
+        #expect(HerdrAppTile(text: "🚀", fill: .dim).textSize == 15)
+        #expect(HerdrAppTile(text: "👩\u{200D}💻", fill: .dim).textSize == 15)
+    }
+
     @Test func colorReadsNamesMarkKeysAndHex() {
         #expect(HerdrAppTile.color("Teal") == "#22a99a")
         #expect(HerdrAppTile.color("ansi3") == "#e3814f")

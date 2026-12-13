@@ -12,6 +12,10 @@ struct HerdrAppTile: Equatable, Sendable {
 
     var isEmoji: Bool { Self.leadingEmoji(of: text) != nil }
 
+    /// The text's size on the desktop's 18 px tile, as its `tileSize`: an emoji fills most of the tile, and two code
+    /// points (its `[...text]`) take a smaller size than one, even when they draw one glyph.
+    var textSize: Double { isEmoji ? 15 : text.unicodeScalars.count < 2 ? 10.5 : 8.5 }
+
     static let mark: [String: String] = [
         "ansi6": "#22a99a", "ansi3": "#e3814f", "ansi4": "#5b8def", "ansi5": "#8b7cf6", "ansi2": "#3fae6a",
         "ansi1": "#d9649a",
@@ -65,11 +69,12 @@ struct HerdrAppTile: Equatable, Sendable {
         leadingEmoji(of: name) ?? name.unicodeScalars.first.map { String($0).uppercased() } ?? "?"
     }
 
-    /// An own tile text as shown: a leading emoji, else its first two characters; nil when empty.
+    /// An own tile text as shown: a leading emoji, else its first two code points, as the desktop's
+    /// `[...s].slice(0, 2)`; nil when empty.
     static func text(_ own: String?) -> String? {
         let trimmed = own?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty else { return nil }
-        return leadingEmoji(of: trimmed) ?? String(trimmed.prefix(2))
+        return leadingEmoji(of: trimmed) ?? String(trimmed.unicodeScalars.prefix(2))
     }
 
     static func space(id: String, name: String, isNamed: Bool, machine: String?, in shared: HerdrAppShared)

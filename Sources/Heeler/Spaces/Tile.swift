@@ -9,9 +9,8 @@ struct Tile: View {
 
     var body: some View {
         let isEmoji = tile.isEmoji
-        let scale: Double = isEmoji ? 15 : tile.text.count < 2 ? 10.5 : 8.5
         Text(verbatim: tile.text)
-            .font(.system(size: side * scale / 18, weight: .bold))
+            .font(.system(size: side * tile.textSize / 18, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: side, height: side)
             .background(
