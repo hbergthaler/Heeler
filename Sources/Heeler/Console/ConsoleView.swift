@@ -47,6 +47,9 @@ struct ConsoleView: View {
     @State var spacePages: [SpacesDestination] = []
     @State var isShowingSpacesListMenu = false
     @State var spacesListMenuTitleFrame: CGRect? = nil
+    /// `homeExists` as the tabs showed it when `holdsHomeExists` began, and
+    /// false once the Home goes; nil while nothing holds it.
+    @State var heldHomeExists: Bool? = nil
     @State var isShowingHostsSheet = false
     @State var isShowingSettingsSheet = false
     @State var pendingSettingsHost: (id: Host.ID, opensHostHelper: Bool)? = nil
@@ -343,6 +346,12 @@ struct ConsoleView: View {
         .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
             keyboardHandoff.keyboardCameUp()
         }
+        .onChange(of: holdsHomeExists) { _, holds in
+            heldHomeExists = holds ? homeExists : nil
+        }
+        .onChange(of: homeExists) { _, exists in
+            if !exists, heldHomeExists == true { heldHomeExists = false }
+        }
     }
 
     var selectedTab: Binding<ConsoleTab> {
@@ -407,7 +416,26 @@ struct ConsoleView: View {
         horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad
     }
 
-    var showsSpacesTab: Bool { herdrAppShared?.homeHostID != nil }
+    /// Whether `HerdrAppSharedStore` has a Herdr App Home, detected or chosen.
+    var homeExists: Bool { herdrAppShared?.homeHostID != nil }
+
+    /// Whether a Home found or chosen waits to show in the tabs: while any
+    /// reason here holds, never with the iPad sidebar. In the Settings tab,
+    /// Spaces could move Settings under Hosts on a fresh stack and drop the
+    /// page being edited.
+    var holdsHomeExists: Bool {
+        guard !usesSidebarNavigation else { return false }
+        return isSettingsTabSelected
+    }
+
+    /// The Home as the tabs show it and `settingsUnderHosts` and
+    /// `usageUnderHosts` count it: `homeExists`, except that a Home that
+    /// comes while `holdsHomeExists` waits for the hold to end. One that
+    /// goes hides Spaces at once and keeps it hidden for the hold.
+    var showsSpacesTab: Bool {
+        guard holdsHomeExists, let heldHomeExists else { return homeExists }
+        return heldHomeExists && homeExists
+    }
 
     var settingsUnderHosts: Bool {
         [console.isUsageEnabled, console.isGitHubEnabled, showsSpacesTab].filter { $0 }.count >= 2
