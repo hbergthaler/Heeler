@@ -153,12 +153,15 @@ struct SpaceDetailView: View {
 /// The Spaces tab on an iPhone, or an iPad window too narrow for a sidebar.
 struct SpacesTabView: View {
     let model: SpacesTabModel
+    /// The pushed pages, whose last the Console keeps as the sidebar's
+    /// selection, so resizing the window keeps the open page.
+    @Binding var path: [SpacesDestination]
     let refresh: () async -> Void
     let open: (ConsoleTerminal) -> Void
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             SpacesListView(model: model, selection: nil, refresh: refresh, open: open, showAgents: showAgents)
                 .navigationTitle(ConsoleTab.spaces.title)
                 .navigationDestination(for: SpacesDestination.self) { destination in

@@ -65,10 +65,27 @@ extension ConsoleView {
                 }
                 .toolbarVisibility(.hidden, for: .tabBar)
             } else {
-                SpacesTabView(model: model, refresh: refreshSpaces, open: openSpacePane, showAgents: showAgents)
+                SpacesTabView(
+                    model: model, path: spacesPath, refresh: refreshSpaces, open: openSpacePane,
+                    showAgents: showAgents)
             }
         }
         .task { await herdrAppShared?.refreshWhileShown() }
+    }
+
+    /// The narrow layout's pages: the sidebar's selection as the one page, or
+    /// the pages pushed on the way to it. The page on top becomes the
+    /// selection, so the sidebar shows it when the window widens.
+    private var spacesPath: Binding<[SpacesDestination]> {
+        Binding(
+            get: {
+                guard let spaceSelection else { return [] }
+                return spacePages.last == spaceSelection ? spacePages : [spaceSelection]
+            },
+            set: { pages in
+                spacePages = pages
+                spaceSelection = pages.last
+            })
     }
 
     private func refreshSpaces() async {

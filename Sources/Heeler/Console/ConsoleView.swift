@@ -42,6 +42,9 @@ struct ConsoleView: View {
     @State var usageListMenuTitleFrame: CGRect? = nil
     @State var isSpacesTabSelected = false
     @State var spaceSelection: SpacesDestination? = nil
+    /// A narrow Spaces tab's pushed pages, kept while the last is still
+    /// `spaceSelection`: a one-page path would drop All Tasks under a task.
+    @State var spacePages: [SpacesDestination] = []
     @State var isShowingSpacesListMenu = false
     @State var spacesListMenuTitleFrame: CGRect? = nil
     @State var isShowingHostsSheet = false
