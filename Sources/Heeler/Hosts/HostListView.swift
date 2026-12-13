@@ -607,7 +607,7 @@ struct HostListView: View {
                     host: host,
                     catalog: store,
                     usage: usageStore?(id),
-                    openUsage: openUsage.map { open in { open(id) } },
+                    openUsage: openUsageAction(for: id),
                     connectionStatus: connectionStatuses[id],
                     syncIssue: syncIssues[id],
                     coreEnvironmentNotice: coreEnvironmentNotices[id],
@@ -844,6 +844,20 @@ struct HostListView: View {
         return { await retryConnection(id) }
     }
 
+    /// A Server's Open in Usage. Where this list pushes Usage itself, Usage
+    /// goes on this stack over the Server's page, showing its Host: the way
+    /// through the Usage tab would key the list to a fresh request and
+    /// rebuild it without the pages that led here.
+    private func openUsageAction(for id: Host.ID) -> (() -> Void)? {
+        if let showHost = usage?.showHost {
+            return {
+                showHost(id)
+                path.append(.usage)
+            }
+        }
+        return openUsage.map { open in { open(id) } }
+    }
+
 }
 
 /// One page pushed from the Hosts list (ADR 0047).
@@ -871,6 +885,10 @@ struct HostListPageLink {
     let isShownInitially: Bool
     /// Hears whether the page is on the list's stack.
     let onShownChange: @MainActor (Bool) -> Void
+    /// Points the page at one Host, so a Server's Open in Usage pushes it onto
+    /// the list's stack instead of calling the list's `openUsage`; nil on
+    /// Settings, which shows no one Host.
+    var showHost: (@MainActor (Host.ID) -> Void)? = nil
 }
 
 /// The confirmation before a Host goes or a Server is turned off, and the

@@ -34,10 +34,21 @@ extension ConsoleView {
                 ? HostListPageLink(
                     page: { AnyView(usageTab(isPushed: true)) },
                     isShownInitially: hostsTabRequest?.showsUsage ?? false,
-                    onShownChange: { isUsageShownUnderHosts = $0 })
+                    onShownChange: { isUsageShownUnderHosts = $0 },
+                    showHost: usageShowHost)
                 : nil,
             onDone: onDone)
         .id(hostsTabRequest?.id)
+    }
+
+    /// Where Usage sits under Hosts, the Hosts tab's way to point it at a
+    /// Server's Host, so its Open in Usage pushes Usage onto the list's stack:
+    /// `openUsage(for:)` would make a fresh request, rebuilding the list
+    /// without the Host's pages. Typed on its own: inline in `hostList`'s
+    /// call, the closure takes the call past the type checker.
+    var usageShowHost: (@MainActor (Host.ID) -> Void)? {
+        guard isHostsTabSelected else { return nil }
+        return { usageScopeHostID = $0 }
     }
 
     func settingsView(onDone: (@MainActor () -> Void)? = nil, isPushed: Bool = false) -> some View {
