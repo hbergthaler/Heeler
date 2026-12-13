@@ -44,13 +44,13 @@ struct HerdrAppTile: Equatable, Sendable {
 
     /// The text's first glyph when it is an emoji; nil when it carries U+FE0E, the text-presentation selector.
     static func leadingEmoji(of text: String) -> String? {
-        guard let character = text.first, !character.unicodeScalars.contains("\u{FE0E}") else { return nil }
-        let scalars = Array(character.unicodeScalars)
-        let first = scalars[0]
-        let second = scalars.count > 1 ? scalars[1] : nil
+        guard let character = text.first, !character.unicodeScalars.contains("\u{FE0E}"),
+            let first = character.unicodeScalars.first
+        else { return nil }
+        let second = character.unicodeScalars.dropFirst().first
         let isEmoji: Bool
         if "#*0123456789".unicodeScalars.contains(first) {
-            isEmoji = scalars.last == "\u{20E3}"
+            isEmoji = character.unicodeScalars.last == "\u{20E3}"
         } else {
             let properties = first.properties
             isEmoji =
