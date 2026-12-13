@@ -16,6 +16,9 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         /// The repository of its Agents' checkout, the same for a main checkout and its worktrees; nil while no Agent
         /// there tells one.
         let repoKey: String?
+        /// Its Agents are in a linked worktree of that repository. For a worktree Heeler made for a new Agent, they
+        /// tell so before the desktop records it.
+        let isLinkedWorktree: Bool
     }
 
     struct Group: Equatable, Sendable {
@@ -41,10 +44,11 @@ struct HerdrAppSpaceList: Equatable, Sendable {
                     let id = machines.desktopID(space, on: host)
                 else { return nil }
                 let own = agents.filter { $0.hostID == host && $0.agent.workspaceID == workspace.id }
+                let checkout = own.lazy.compactMap(\.repositoryCheckout).first
                 return Row(
                     id: id, hostID: host, workspaceID: workspace.id, name: workspace.label,
-                    machine: machine, status: Self.status(of: own),
-                    repoKey: own.lazy.compactMap(\.repositoryCheckout?.repoKey).first)
+                    machine: machine, status: Self.status(of: own), repoKey: checkout?.repoKey,
+                    isLinkedWorktree: checkout?.isLinkedWorktree == true)
             }
             return Group(machine: machine, rows: rows)
         }
@@ -86,8 +90,9 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         }
     }
 
-    /// The checkouts among one machine's unpinned rows, those the desktop records no checkout for. The first of a
-    /// name or a repository takes its worktrees; a later one finds none.
+    /// The checkouts among one machine's unpinned rows: those the desktop records no checkout for, unless their
+    /// Agents tell they are in a linked worktree. The first of a name or a repository takes its worktrees; a later one
+    /// finds none.
     private struct Checkouts {
         private let worktrees: [String: String]
         private var byName: [String: String] = [:]
@@ -97,7 +102,7 @@ struct HerdrAppSpaceList: Equatable, Sendable {
 
         init(_ rows: [Row], worktrees: [String: String]) {
             self.worktrees = worktrees
-            for row in rows where worktrees[row.id] == nil {
+            for row in rows where worktrees[row.id] == nil && !row.isLinkedWorktree {
                 if byName[row.name] == nil { byName[row.name] = row.id }
                 guard let repository = row.repoKey else { continue }
                 namesWithRepository.insert(row.name)
@@ -107,9 +112,13 @@ struct HerdrAppSpaceList: Equatable, Sendable {
 
         /// The id of the checkout a worktree nests under; nil for a checkout and for a worktree whose checkout is not
         /// listed. The desktop records only that checkout's name: once the worktree and a checkout of the name tell
-        /// their repositories, the repository decides, so a same-named checkout of another one takes none.
+        /// their repositories, the repository decides, so a same-named checkout of another one takes none. A worktree
+        /// the desktop has not recorded yet, as one Heeler just made, nests by the repository its Agents tell.
         func parent(of row: Row) -> String? {
-            guard let name = worktrees[row.id] else { return nil }
+            guard let name = worktrees[row.id] else {
+                guard row.isLinkedWorktree, let repository = row.repoKey else { return nil }
+                return byRepository[repository]
+            }
             if let repository = row.repoKey, namesWithRepository.contains(name) { return byRepository[repository] }
             return byName[name]
         }
