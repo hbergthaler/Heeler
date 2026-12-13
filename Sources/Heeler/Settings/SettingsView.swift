@@ -60,9 +60,9 @@ enum SettingsOverlayNetworksDestination: String, Sendable {
     }
 }
 
-/// The Settings tab's root, on iPad a sheet's, or with both GitHub and Usage
-/// on a page the Hosts tab pushes: a shallow menu into Agent fields,
-/// notifications and appearance (theme, terminal and Chat).
+/// The Settings tab's root, on iPad a sheet's, or a page the Hosts tab pushes
+/// once two of GitHub, Usage and Spaces show: a shallow menu into Agent
+/// fields, notifications and appearance (theme, terminal and Chat).
 /// Keeping it a menu means the per-Host notification rows can grow without
 /// pushing the appearance controls out of reach, and vice versa.
 struct SettingsView: View {

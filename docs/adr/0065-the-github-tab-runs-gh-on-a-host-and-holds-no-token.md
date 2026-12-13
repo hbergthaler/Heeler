@@ -401,7 +401,12 @@ Close.
   Terminals, GitHub, Usage, Hosts and Settings. With both GitHub and Usage on,
   Settings leaves the tab bar and opens from a gear on the Hosts tab, pushed
   with Hosts to go back to. Flipping either switch while on Settings keeps the
-  user on Settings, wherever it now lives. On an iPad beside its sidebar,
+  user on Settings, wherever it now lives. (Amended 2026-12-13: seven tabs fit
+  by moving Usage too. Spaces follows Agents while there is a Herdr App Home,
+  and Settings opens from the Hosts tab once two of GitHub, Usage and Spaces
+  show. When all three show, Usage leaves the tab bar as well and opens from a
+  chart button on the Hosts tab, so an iPhone's bar never needs More. Either
+  page keeps the user on it as it moves.) On an iPad beside its sidebar,
   GitHub joins the sidebar's switch between lists, as Usage does, and Hosts
   and Settings stay sheets from its foot. There the lists are the sidebar's
   selectable rows, and the detail fills the detail column.
