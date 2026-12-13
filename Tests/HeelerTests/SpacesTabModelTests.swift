@@ -197,10 +197,24 @@ import Testing
     @Test func aLinkFindsItsSpaceByMachineAndFolder() throws {
         let shared = try Self.tasks(
             Self.task("a", links: #"{"link":{"space":"sp0old","folder":"/src/app","name":"old"}}"#),
-            Self.task("b", links: #"{"link":{"space":"sp0old","machine":"spark","folder":"/src/app","name":"old"}}"#))
+            Self.task("b", links: #"{"link":{"space":"sp0old","machine":"spark","folder":"/src/app","name":"old"}}"#),
+            Self.task("c", links: #"{"link":{"space":"sp1mod","folder":"/src/app","name":"mod"}}"#),
+            Self.task(
+                "d", links: #"{"link":{"space":"spark/sp1mod","machine":"spark","folder":"/src/api","name":"mod"}}"#))
+        // Each document still has sp1mod, which holds no Terminal, so the tab does not show it.
         let model = Self.model(
             Self.fixtureSpaces,
-            spaceFolders: [Self.home: [HerdrCoreOrganization.spaceWorkspaceID("sp2b"): "/src/app"]], shared: shared)
+            spaceFolders: [
+                Self.home: [
+                    HerdrCoreOrganization.spaceWorkspaceID("sp2b"): "/src/app",
+                    HerdrCoreOrganization.spaceWorkspaceID("sp1mod"): "/src/app",
+                ],
+                Self.dgx: [
+                    HerdrCoreOrganization.spaceWorkspaceID("sp9c"): "/src/api",
+                    HerdrCoreOrganization.spaceWorkspaceID("sp1mod"): "/src/api",
+                ],
+            ],
+            shared: shared)
         let local = try #require(model.task("a"))
         #expect(local.links.first?.state == .open)
         #expect(local.links.first?.spaceID == "sp2b")
@@ -208,6 +222,13 @@ import Testing
         #expect(local.links.first?.tile == model.space("sp2b")?.tile)
         #expect(local.tile.fill == model.space("sp2b")?.tile.fill)
         #expect(model.task("b")?.links.first?.state == .closed)
+
+        let kept = try #require(model.task("c")?.links.first)
+        #expect(kept.state == .closed)
+        #expect(kept.spaceID == nil)
+        #expect(kept.text == "mod")
+        #expect(model.task("d")?.links.first?.state == .closed)
+        #expect(model.task("d")?.links.first?.spaceID == nil)
     }
 
     @Test func onlyTheFirstLinksSpaceColoursTheTask() throws {

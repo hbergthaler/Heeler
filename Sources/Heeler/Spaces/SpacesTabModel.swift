@@ -111,9 +111,19 @@ struct SpacesTabModel: Equatable, Sendable {
 
         let all = pinned + groups.flatMap(\.spaces)
 
+        /// The shown space in a link's machine and folder. The desktop app hands a link to it only once the link's
+        /// own space is gone from its Host's document, where a space with no Terminal stays though it is not shown.
+        func successor(of link: HerdrAppShared.Link) -> Space? {
+            if let id = link.space {
+                let located = machines.located(id)
+                let workspaceID = HerdrCoreOrganization.spaceWorkspaceID(located.id)
+                if let host = located.host, spaceFolders[host]?[workspaceID] != nil { return nil }
+            }
+            return all.first { $0.row.machine == link.machine && $0.folder == link.folder }
+        }
+
         func linkRow(_ link: HerdrAppShared.Link, at index: Int, of task: HerdrAppShared.Task) -> LinkRow {
-            let space = all.first { $0.id == link.space }
-                ?? all.first { $0.row.machine == link.machine && $0.folder == link.folder }
+            let space = all.first { $0.id == link.space } ?? successor(of: link)
             let pane = link.pane?.terminal.flatMap { terminal -> Pane? in
                 let id = machines.located(terminal).id
                 return space?.tabs.lazy.flatMap(\.panes).first { $0.terminal.terminalID == id }
