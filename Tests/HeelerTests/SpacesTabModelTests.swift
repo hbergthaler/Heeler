@@ -108,20 +108,21 @@ import Testing
     }
 
     @Test func aSpaceListsItsTabsAndPanesInOrder() throws {
+        // The pane ids sort against the intended order, so ordering by pane id alone fails.
         let terminals = [
-            Self.terminal(paneID: "b1", tabPosition: 2, tabLabel: "logs", order: 0),
-            Self.terminal(paneID: "a2", tabPosition: 1, order: 1, agent: "pi"),
-            Self.terminal(paneID: "a1", tabPosition: 1, order: 0),
+            Self.terminal(paneID: "a1", tabPosition: 2, tabLabel: "logs", order: 0),
+            Self.terminal(paneID: "c1", tabPosition: 1, order: 1, agent: "pi"),
+            Self.terminal(paneID: "z9", tabPosition: 1, order: 0),
             Self.terminal(host: Self.dgx, paneID: "x1", tabPosition: 1, order: 0),
             Self.terminal(paneID: "y1", space: "sp2b", tabPosition: 1, order: 0),
         ]
-        let agent = Self.agent(paneID: "a2")
+        let agent = Self.agent(paneID: "c1")
         let model = Self.model(
             [Self.home: [Self.space("sp2a", "app", order: 0), Self.space("sp2b", "web", order: 1)]],
             agents: [agent], terminals: terminals, shared: try Self.shared())
         let tabs = try #require(model.space("sp2a")?.tabs)
         #expect(tabs.map(\.title) == ["Tab 1", "Tab \u{201C}logs\u{201D}"])
-        #expect(tabs.map { $0.panes.map(\.terminal.paneID) } == [["a1", "a2"], ["b1"]])
+        #expect(tabs.map { $0.panes.map(\.terminal.paneID) } == [["z9", "c1"], ["a1"]])
         #expect(tabs.first?.panes.map(\.agent) == [nil, agent])
     }
 
