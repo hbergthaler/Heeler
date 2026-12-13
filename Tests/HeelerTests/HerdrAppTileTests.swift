@@ -132,6 +132,25 @@ import Testing
                 == HerdrAppTile(text: "B", fill: .color("#22a99a")))
     }
 
+    @Test func aSpaceMatchesEntriesByLabelAndTheLastIconWins() throws {
+        // Three layouts open their space as `box`: the last of them with an icon counts, as the desktop's
+        // `Map.set`, and no space takes an entry by the entry's own name.
+        let shared = try Self.shared(
+            """
+            {"launcher.list": {"lists": [
+              {"machine": null, "entries": [
+                {"name": "build1", "spec": {"label": "box", "icon": {"text": "A1", "color": "red"}}},
+                {"name": "build2", "spec": {"label": "box", "icon": {"text": "B2", "color": "navy"}}},
+                {"name": "build3", "spec": {"label": "box"}}]}]}}
+            """)
+        #expect(
+            HerdrAppTile.space(id: "s1", name: "box", isNamed: true, machine: nil, in: shared)
+                == HerdrAppTile(text: "B2", fill: .color("#2f4b8f")))
+        #expect(
+            HerdrAppTile.space(id: "s2", name: "build1", isNamed: true, machine: nil, in: shared)
+                == HerdrAppTile(text: "B", fill: .color("#22a99a")))
+    }
+
     @Test func withoutAnIconTheNameTakesItsAutomaticColour() throws {
         let shared = try Self.shared(#"{"space.colors": {"s1": "ansi5"}}"#)
         #expect(
