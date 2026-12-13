@@ -27,6 +27,9 @@ struct HerdrAppMachines: Equatable, Sendable {
     private let hostsByMachine: [String: Host.ID]
     private let machinesByHost: [Host.ID: String]
 
+    /// `overrides` holds the core id of each Host's chosen machine: a name is only
+    /// what one home's core calls a machine, and another home's core can give that
+    /// name to a different machine.
     init(home: Host.ID?, machines: [Machine], hosts: [Candidate], overrides: [Host.ID: String]) {
         var hostsByMachine: [String: Host.ID] = [:]
         var machinesByHost: [Host.ID: String] = [:]
@@ -37,7 +40,7 @@ struct HerdrAppMachines: Equatable, Sendable {
                 machinesByHost[host.id] = machine.name
             }
         }
-        assign { host in overrides[host.id].flatMap { name in machines.first { $0.name == name } } }
+        assign { host in overrides[host.id].flatMap { coreID in machines.first { $0.coreID == coreID } } }
         assign { host in machines.first { $0.coreID == host.coreID } }
         assign { host in
             guard host.coreID == nil else { return nil }

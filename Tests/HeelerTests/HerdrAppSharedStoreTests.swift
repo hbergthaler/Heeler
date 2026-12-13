@@ -479,12 +479,39 @@ import Testing
         let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
-        store.machineOverrides[lab.id] = "spark"
+        store.machineOverrides[lab.id] = Self.sparkMachine.coreID
 
         let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
-        #expect(reloaded.machineOverrides == [lab.id: "spark"])
+        #expect(reloaded.machineOverrides == [lab.id: Self.sparkMachine.coreID])
         #expect(reloaded.machines.host(for: "spark") == lab.id)
         #expect(reloaded.automaticMachines.host(for: "spark") == Self.spark.id)
+    }
+
+    /// A machine override is the chosen machine's core id, since a name is only
+    /// what one home's core calls a machine: after the home changes, a machine
+    /// the new home calls by the same name stays with the Host of its core id.
+    @Test func anOverrideMadeOnOneHomeClaimsNoSameNamedMachineOnAnother() async {
+        let lab = Host(name: "Lab", address: "lab.local", username: "dev", serverKind: .herdrCore)
+        let box = Box(hosts: [Self.mac, Self.spark, lab])
+        box.coreIDs = [Self.mac.id: "core-mac"]
+        // Mac's core calls Lab's core `devbox`, and Settings gives that machine to Lab.
+        let devboxOnMac = HerdrAppMachines.Machine(name: "devbox", coreID: "core-lab")
+        box.machines = [devboxOnMac]
+        let store = store(box)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        store.machineOverrides[lab.id] = devboxOnMac.coreID
+        #expect(store.machines.host(for: "devbox") == lab.id)
+
+        // Spark's core calls Mac's core `devbox`.
+        let devboxOnSpark = HerdrAppMachines.Machine(name: "devbox", coreID: "core-mac")
+        box.machines = [devboxOnSpark]
+        store.overrideHostID = Self.spark.id
+        await store.refresh()
+        #expect(store.machineList == [devboxOnSpark])
+        #expect(store.machines.host(for: "devbox") == Self.mac.id)
+        #expect(store.machines.machine(of: lab.id) == nil)
+        #expect(store.machines.located("devbox/sp1").host == Self.mac.id)
     }
 
     /// Polls until `condition` holds, sleeping so the app model's tasks run.

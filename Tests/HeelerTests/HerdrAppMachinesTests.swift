@@ -77,21 +77,27 @@ import Testing
         #expect(renamedHost.host(for: "sparky") == Self.dgx)
     }
 
+    /// An override is the chosen machine's core id.
     @Test func anOverrideWinsOverACoreIDMatch() {
         let hosts: [HerdrAppMachines.Candidate] = [
             .init(id: Self.dgx, name: "DGX", coreID: "core-x"),
             .init(id: Self.other, name: "Box", coreID: nil),
         ]
-        let overridden = Self.machines(hosts: hosts, overrides: [Self.other: "spark"])
+        let overridden = Self.machines(hosts: hosts, overrides: [Self.other: "core-x"])
         #expect(overridden.host(for: "spark") == Self.other)
         #expect(overridden.machine(of: Self.dgx) == nil)
 
-        let unlisted = Self.machines(hosts: hosts, overrides: [Self.other: "ghost"])
+        let unlisted = Self.machines(hosts: hosts, overrides: [Self.other: "core-ghost"])
         #expect(unlisted.host(for: "spark") == Self.dgx)
         #expect(unlisted.machine(of: Self.other) == nil)
 
+        // A name is only what one home's core calls a machine, so it overrides nothing.
+        let byName = Self.machines(hosts: hosts, overrides: [Self.other: "spark"])
+        #expect(byName.host(for: "spark") == Self.dgx)
+        #expect(byName.machine(of: Self.other) == nil)
+
         let onHome = Self.machines(
-            hosts: [.init(id: Self.home, name: "Mac", coreID: nil)] + hosts, overrides: [Self.home: "spark"])
+            hosts: [.init(id: Self.home, name: "Mac", coreID: nil)] + hosts, overrides: [Self.home: "core-x"])
         #expect(onHome.host(for: "spark") == Self.dgx)
         #expect(onHome.machine(of: Self.home) == nil)
     }

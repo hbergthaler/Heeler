@@ -115,7 +115,8 @@ final class HerdrAppSharedStore {
         }
     }
 
-    /// The Settings choice of desktop machine per Host.
+    /// The Settings choice of desktop machine per Host, as the machine's core id,
+    /// so a choice made on one home never claims another home's machine of that name.
     var machineOverrides: [Host.ID: String] = [:] {
         didSet {
             defaults?.set(

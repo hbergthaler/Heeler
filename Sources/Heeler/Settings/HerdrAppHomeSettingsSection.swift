@@ -26,7 +26,7 @@ struct HerdrAppHomeSettingsSection: View {
                         Picker(host.displayName, selection: machineSelection(store, host: host.id)) {
                             Text(automaticMachineTitle(store, host: host.id)).tag(String?.none)
                             ForEach(store.machineList, id: \.name) { machine in
-                                Text(verbatim: machine.name).tag(String?.some(machine.name))
+                                Text(verbatim: machine.name).tag(String?.some(machine.coreID))
                             }
                         }
                         .accessibilityIdentifier("settings.herdrAppMachine")
@@ -42,12 +42,14 @@ struct HerdrAppHomeSettingsSection: View {
         }
     }
 
+    /// The Host's choice, a machine's core id, while the home's list has that machine.
     private func machineSelection(_ store: HerdrAppSharedStore, host: Host.ID) -> Binding<String?> {
         Binding(
             get: {
-                guard let name = store.machineOverrides[host], store.machineList.contains(where: { $0.name == name })
+                guard let coreID = store.machineOverrides[host],
+                    store.machineList.contains(where: { $0.coreID == coreID })
                 else { return nil }
-                return name
+                return coreID
             },
             set: { store.machineOverrides[host] = $0 })
     }
