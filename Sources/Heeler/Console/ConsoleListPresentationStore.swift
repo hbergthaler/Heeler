@@ -1432,9 +1432,12 @@ final class ConsoleListPresentationStore {
         filteredHostIDs: Set<Host.ID> = [],
         searchQuery: String = ""
     ) -> [ConsoleHostSection] {
-        // A status filter narrows like a query: only matches, never folded away.
-        let isNarrowed = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !statusFilter.isEmpty || spaceFilter != nil
+        // A status filter narrows like a query: only matches, never folded
+        // away. So does a space filter, though its own Host may still say why
+        // the space lists nothing.
+        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !statusFilter.isEmpty
+        let isNarrowed = isSearching || spaceFilter != nil
         let effectiveAgents = orderedAgents(agents, searchQuery: searchQuery)
         let searched = searchedAgents(effectiveAgents, searchQuery: searchQuery)
         let agentsByHost = Dictionary(grouping: searched, by: \.hostID)
@@ -1472,11 +1475,20 @@ final class ConsoleListPresentationStore {
             // and Hosts that cannot answer only bury the matches. Without a
             // query a Host with no Agents stays visible while it has
             // something to say or could start one, and otherwise would be a
-            // bare header.
-            if hostAgents.isEmpty
-                && (isNarrowed || !group.keepsEmptySection(servers, listsTerminals: false))
-            {
-                return nil
+            // bare header. A space filter keeps only the space's own Host, and
+            // only while one of its Servers has a condition to show, as Flat
+            // and By Workspace show that condition rather than an empty space.
+            if hostAgents.isEmpty {
+                let keepsSection: Bool
+                if isSearching {
+                    keepsSection = false
+                } else if let spaceFilter {
+                    keepsSection = servers.contains { $0.hostID == spaceFilter.hostID }
+                        && servers.contains { $0.issue != nil }
+                } else {
+                    keepsSection = group.keepsEmptySection(servers, listsTerminals: false)
+                }
+                if !keepsSection { return nil }
             }
             return ConsoleHostSection(
                 hostID: first.id,

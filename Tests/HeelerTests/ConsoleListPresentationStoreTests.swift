@@ -154,6 +154,44 @@ struct ConsoleListPresentationStoreTests {
             isSpaceFiltered: true) == .noHosts)
     }
 
+    /// While the space's Host is connecting or offline, By Host keeps its
+    /// section to say so, as Flat and By Workspace show its condition rather
+    /// than an empty space. Another Host's condition keeps no section, and a
+    /// search or status filter still lists matches alone.
+    @Test func byHostShowsTheSpaceHostsConditionRatherThanAnEmptySpace() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let hosts = [host, quiet]
+        let agents = [consoleAgent(host: quiet, paneID: "p1", status: .idle, workspaceID: "w2")]
+        let connecting: [Host.ID: EventsSessionStatus] = [host.id: .connecting, quiet.id: .connecting]
+        let store = ConsoleListPresentationStore(defaults: defaults)
+        store.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler"))
+
+        let sections = store.sections(hosts: hosts, agents: agents, hostStatuses: connecting)
+        #expect(sections.map(\.hostID) == [host.id])
+        #expect(sections.first?.agents.isEmpty == true)
+        #expect(sections.first?.issues.map(\.condition) == [.connecting])
+        #expect(ConsoleAgentsSurface(
+            hostCount: hosts.count, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
+            presentationMode: .grouped, projectedSectionCount: sections.count,
+            isSpaceFiltered: true) == .rows)
+
+        let failure = TransportError.sshUnreachable(detail: "connection refused")
+        let offline = store.sections(hosts: hosts, agents: agents, hostStatuses: [host.id: .failed(failure)])
+        #expect(offline.map(\.hostID) == [host.id])
+        #expect(offline.first?.issues.map(\.condition) == [.cannotConnect])
+
+        // Connected with nothing in the space, the space is empty.
+        #expect(store.sections(hosts: hosts, agents: agents, hostStatuses: [host.id: .connected]).isEmpty)
+
+        #expect(store.sections(
+            hosts: hosts, agents: agents, hostStatuses: connecting, searchQuery: "fix").isEmpty)
+        store.toggleStatusFilter(.working)
+        #expect(store.sections(hosts: hosts, agents: agents, hostStatuses: connecting).isEmpty)
+    }
+
     @Test func hostFilterPersistsAndPrunesRemovedHosts() throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
