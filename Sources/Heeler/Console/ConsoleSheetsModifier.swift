@@ -19,20 +19,12 @@ struct ConsoleNoticesAndResets: ViewModifier {
     let hosts: HostStore
     let console: ConsoleStore
     let hostFilter: Set<Host.ID>
-    let settingsUnderHosts: Bool
-    let usageUnderHosts: Bool
-    let showsSpacesTab: Bool
     @Binding var pendingSavedChatRemoval: ConsoleAgent?
     @Binding var hostIssuesLastFailures: [Host.ID: TransportError]
     @Binding var isShowingHostIssues: Bool
     @Binding var connectionDetailRequest: ConsoleConnectionDetailRequest?
     let savedChatRemovalMessage: (ConsoleAgent) -> String
     let removeSavedChat: (ConsoleAgent) -> Void
-    let leaveUsage: () -> Void
-    let leaveGitHub: () -> Void
-    let leaveSpaces: () -> Void
-    let moveSettings: (_ underHosts: Bool) -> Void
-    let moveUsage: (_ underHosts: Bool) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -48,11 +40,6 @@ struct ConsoleNoticesAndResets: ViewModifier {
                 pending: $pendingSavedChatRemoval,
                 message: savedChatRemovalMessage,
                 remove: removeSavedChat))
-            .modifier(ConsoleTabSwitchResets(
-                isUsageEnabled: console.isUsageEnabled, isGitHubEnabled: console.isGitHubEnabled,
-                showsSpacesTab: showsSpacesTab, settingsUnderHosts: settingsUnderHosts,
-                usageUnderHosts: usageUnderHosts, leaveUsage: leaveUsage, leaveGitHub: leaveGitHub,
-                leaveSpaces: leaveSpaces, moveSettings: moveSettings, moveUsage: moveUsage))
     }
 }
 
@@ -235,19 +222,17 @@ extension ConsoleView {
                 hosts: hosts,
                 console: console,
                 hostFilter: hostFilter,
-                settingsUnderHosts: settingsUnderHosts,
-                usageUnderHosts: usageUnderHosts,
-                showsSpacesTab: showsSpacesTab,
                 pendingSavedChatRemoval: $pendingSavedChatRemoval,
                 hostIssuesLastFailures: $hostIssuesLastFailures,
                 isShowingHostIssues: $isShowingHostIssues,
                 connectionDetailRequest: $connectionDetailRequest,
                 savedChatRemovalMessage: savedChatRemovalMessage(for:),
-                removeSavedChat: removeSavedChat,
-                leaveUsage: leaveUsage,
-                leaveGitHub: leaveGitHub,
-                leaveSpaces: leaveSpaces,
-                moveSettings: moveSettings(underHosts:),
+                removeSavedChat: removeSavedChat))
+            .modifier(ConsoleTabSwitchResets(
+                isUsageEnabled: console.isUsageEnabled, isGitHubEnabled: console.isGitHubEnabled,
+                showsSpacesTab: showsSpacesTab, settingsUnderHosts: settingsUnderHosts,
+                usageUnderHosts: usageUnderHosts, leaveUsage: leaveUsage, leaveGitHub: leaveGitHub,
+                leaveSpaces: leaveSpaces, moveSettings: moveSettings(underHosts:),
                 moveUsage: moveUsage(underHosts:)))
             .alert("Could Not Close", isPresented: tabCloseErrorPresented) {
                 Button("OK", role: .cancel) { tabCloseError = nil }
