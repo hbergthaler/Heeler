@@ -911,9 +911,20 @@ extension ConsoleView {
             return []
         }
         if let space = listPresentation.spaceFilter {
-            return Self.filteredHostIssues(hosts: hosts, console: console, hostFilter: [space.hostID])
+            return Self.spaceHostIssues(space, hosts: hosts, console: console)
         }
         return filteredHostIssues
+    }
+
+    /// The conditions the Agents list shows while narrowed to `space`: its
+    /// Host's alone, read from every Server the Host has on, as the connection
+    /// sheet its tile opens reads them. A connected Server proves the Host
+    /// connected, whichever of its Servers holds the space (ADR 0058).
+    static func spaceHostIssues(
+        _ space: ConsoleSpaceFilter, hosts: HostStore, console: ConsoleStore
+    ) -> [ConsoleHostStatusPresentation] {
+        let servers = Self.hostGroup(containing: space.hostID, in: hosts)?.servers.map(\.id) ?? [space.hostID]
+        return Self.filteredHostIssues(hosts: hosts, console: console, hostFilter: Set(servers))
     }
 
     var visibleTerminalHostIssues: [ConsoleHostStatusPresentation] {

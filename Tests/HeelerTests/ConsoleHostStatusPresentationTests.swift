@@ -330,6 +330,61 @@ struct ConsoleHostConditionsPerHostTests {
     }
 }
 
+/// The Agents list narrowed to a space reads the space's Host by every
+/// Server it has on, as the Hosts tab does (ADR 0058), not by the one Server
+/// that holds the space.
+@MainActor
+@Suite("Console space Host conditions", .timeLimit(.minutes(1)))
+struct ConsoleSpaceHostConditionsTests {
+    private let core = Host(name: "m3", address: "m3.example", username: "dev", serverKind: .herdrCore)
+    private let tui = Host(name: "m3", address: "m3.example", username: "dev")
+    private let build = Host(name: "Build", address: "build.example", username: "dev", serverKind: .herdrCore)
+
+    /// A space on m3's herdr-core Server, which cannot connect, reads no
+    /// condition while m3's Herdr TUI Server is connected, so its tile
+    /// neither calls m3 down nor opens the Hosts tab for it. A space on a
+    /// Host with no Server connected still reads that Host's condition alone.
+    @Test func aConnectedSiblingServerProvesTheSpacesHostConnected() async throws {
+        let catalog = HostStore(volatileHosts: [core, tui, build])
+        let transport = ScriptedTransport()
+        let console = ConsoleStore(
+            makeSession: { _, subscriptions in
+                EventsSession(subscriptions: subscriptions, connect: { transport }, keepalive: nil)
+            },
+            makeCoreSession: { _ in
+                HerdrCoreHostSession(connect: { throw TransportError.herdrCoreNotInstalled }, keepalive: nil)
+            })
+        defer { console.setHosts([]) }
+        console.setHosts(catalog.consoleHosts)
+        await console.resume()
+        try await waitUntil("both cores' failures and the Herdr TUI Server's first snapshot") {
+            console.hostStatuses[core.id] == .failed(.herdrCoreNotInstalled)
+                && console.hostStatuses[build.id] == .failed(.herdrCoreNotInstalled)
+                && console.hostStatuses[tui.id] == .connected
+                && !console.hostsAwaitingSnapshot.contains(tui.id)
+        }
+
+        let m3 = ConsoleSpaceFilter(hostID: core.id, workspaceID: "w1", name: "Heeler")
+        #expect(ConsoleView.spaceHostIssues(m3, hosts: catalog, console: console).map(\.condition) == [])
+
+        let away = ConsoleSpaceFilter(hostID: build.id, workspaceID: "w1", name: "API")
+        let issues = ConsoleView.spaceHostIssues(away, hosts: catalog, console: console)
+        #expect(issues.map(\.hostName) == ["Build"])
+        #expect(issues.map(\.condition) == [.cannotConnect])
+    }
+
+    private func waitUntil(
+        _ what: String, _ condition: @MainActor () -> Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        for _ in 0..<500 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Timed out waiting for \(what)", sourceLocation: sourceLocation)
+    }
+}
+
 @Suite("Console host issue summary")
 struct ConsoleHostIssueSummaryTests {
     private func issue(_ name: String, _ status: EventsSessionStatus)
