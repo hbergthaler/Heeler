@@ -7,9 +7,10 @@ struct HerdrAppHomeSettingsSection: View {
     var body: some View {
         if let store, !store.candidates.isEmpty {
             let candidates = store.candidates
+            let detected = candidates.first { $0.id == store.detectedHostID }
             Section {
                 Picker("Herdr App Home", selection: selection(store, candidates: candidates)) {
-                    Text(automaticTitle(store, candidates: candidates)).tag(Host.ID?.none)
+                    Text(automaticTitle(detected?.displayName)).tag(Host.ID?.none)
                     ForEach(candidates) { host in
                         Text(host.displayName).tag(Host.ID?.some(host.id))
                     }
@@ -24,7 +25,7 @@ struct HerdrAppHomeSettingsSection: View {
                 Section {
                     ForEach(candidates.filter { $0.id != home }) { host in
                         Picker(host.displayName, selection: machineSelection(store, host: host.id)) {
-                            Text(automaticMachineTitle(store, host: host.id)).tag(String?.none)
+                            Text(automaticTitle(store.automaticMachine(of: host.id))).tag(String?.none)
                             ForEach(store.machineList, id: \.name) { machine in
                                 Text(verbatim: machine.name).tag(String?.some(machine.coreID))
                             }
@@ -55,13 +56,6 @@ struct HerdrAppHomeSettingsSection: View {
             set: { store.setMachineOverride($0, for: host) })
     }
 
-    private func automaticMachineTitle(_ store: HerdrAppSharedStore, host: Host.ID) -> String {
-        guard let name = store.automaticMachine(of: host) else { return String(localized: "Automatic") }
-        return String(
-            localized: "Automatic (\(name))",
-            comment: "Settings picker choice that follows the automatic match; the argument is the matched Host's or machine's name.")
-    }
-
     private func selection(_ store: HerdrAppSharedStore, candidates: [Host]) -> Binding<Host.ID?> {
         Binding(
             get: {
@@ -71,12 +65,11 @@ struct HerdrAppHomeSettingsSection: View {
             set: { store.overrideHostID = $0 })
     }
 
-    private func automaticTitle(_ store: HerdrAppSharedStore, candidates: [Host]) -> String {
-        guard let detected = candidates.first(where: { $0.id == store.detectedHostID }) else {
-            return String(localized: "Automatic")
-        }
+    /// A picker's choice that follows the automatic match, naming the Host or machine it matched, if any.
+    private func automaticTitle(_ name: String?) -> String {
+        guard let name else { return String(localized: "Automatic") }
         return String(
-            localized: "Automatic (\(detected.displayName))",
+            localized: "Automatic (\(name))",
             comment: "Settings picker choice that follows the automatic match; the argument is the matched Host's or machine's name.")
     }
 }
