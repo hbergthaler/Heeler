@@ -527,8 +527,17 @@ extension ConsoleView {
         }
     }
 
+    /// A search, a status filter or a space filter opens every section that
+    /// holds a match, so a fold toggle then would change nothing on screen,
+    /// only the saved fold the list comes back to once it ends.
+    private var isAgentListNarrowed: Bool {
+        !agentSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !listPresentation.statusFilter.isEmpty
+            || listPresentation.spaceFilter != nil
+    }
+
     func toggleWorkspaceSection(_ id: ConsoleWorkspaceSection.ID) {
-        guard agentSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !isAgentListNarrowed else { return }
         guard !reduceMotion else {
             listPresentation.toggleWorkspace(id)
             return
@@ -846,9 +855,7 @@ extension ConsoleView {
     }
 
     func toggleHostSection(_ hostIDs: [Host.ID]) {
-        guard agentSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return
-        }
+        guard !isAgentListNarrowed else { return }
         if reduceMotion {
             listPresentation.toggleCollapsed(hostIDs)
         } else {
