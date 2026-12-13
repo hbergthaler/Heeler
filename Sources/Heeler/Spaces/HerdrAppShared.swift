@@ -14,11 +14,9 @@ import Foundation
 /// of magnitude up to 2^53 as its integer digits, any other number as Swift's
 /// `description`.
 struct HerdrAppShared: Equatable, Sendable {
-    /// Two keys are read under their current name first and a former one second.
     static let keys = [
         "tasks.v1", "space.pins", "space.icons", "space.colors", "space.worktrees", "space.handoffs",
-        "launcher.pins", "launcher.list", "launcher.icons", "panes.hidden", "hide-pane.hidden", "agents.order",
-        "pane-switcher.order",
+        "launcher.pins", "launcher.list", "launcher.icons", "panes.hidden", "agents.order",
     ]
 
     struct Icon: Equatable, Sendable {
@@ -135,9 +133,8 @@ struct HerdrAppShared: Equatable, Sendable {
         launchers = Self.elements(values["launcher.list"]?["lists"]).compactMap {
             Self.launcherList($0, folderIcons: folderIcons)
         }
-        hiddenPanes = Self.elements(Self.current(values, "panes.hidden", else: "hide-pane.hidden"))
-            .compactMap(Self.hiddenPane)
-        let order = Self.current(values, "agents.order", else: "pane-switcher.order")
+        hiddenPanes = Self.elements(values["panes.hidden"]).compactMap(Self.hiddenPane)
+        let order = values["agents.order"]
         paneOrder = PaneOrder(
             isCustom: order?["mode"]?.stringValue == "custom", keys: Self.strings(order?["keys"]))
         revisions = Dictionary(
@@ -159,13 +156,6 @@ struct HerdrAppShared: Equatable, Sendable {
     }
 
     // MARK: Fields
-
-    private static func current(_ values: [String: JSONValue], _ name: String, else former: String) -> JSONValue? {
-        switch values[name] {
-        case nil, .null?: values[former]
-        case let value?: value
-        }
-    }
 
     private static func task(_ value: JSONValue) -> Task? {
         guard let id = value["id"]?.stringValue else { return nil }

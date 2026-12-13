@@ -123,19 +123,6 @@ import Testing
         #expect(throws: (any Error).self) { try HerdrAppShared.values(in: Data("[1,2]".utf8)) }
     }
 
-    @Test func formerNamesAreReadWhenTheCurrentOnesAreAbsent() throws {
-        let former = try Self.shared(
-            #"{"hide-pane.hidden":[{"terminal":"t9"}],"pane-switcher.order":{"mode":"custom","keys":["t9"]}}"#)
-        #expect(former.hiddenPanes.map(\.terminal) == ["t9"])
-        #expect(former.paneOrder == HerdrAppShared.PaneOrder(isCustom: true, keys: ["t9"]))
-
-        let both = try Self.shared(
-            #"{"panes.hidden":[{"terminal":"t1"}],"hide-pane.hidden":[{"terminal":"t9"}],"#
-                + #""agents.order":{"mode":"state","keys":["t1"]},"pane-switcher.order":{"mode":"custom","keys":["t9"]}}"#)
-        #expect(both.hiddenPanes.map(\.terminal) == ["t1"])
-        #expect(both.paneOrder == HerdrAppShared.PaneOrder(isCustom: false, keys: ["t1"]))
-    }
-
     @Test func anEmptyDocumentHasARevisionForEveryKey() {
         let empty = HerdrAppShared(values: [:])
         #expect(empty.tasks.isEmpty)
