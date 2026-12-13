@@ -100,6 +100,8 @@ struct SpaceDetailView: View {
     let open: (ConsoleTerminal) -> Void
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
+    @Environment(\.spacesAgentRowLayout) private var rowLayout
+
     var body: some View {
         List {
             ForEach(space.tabs) { tab in
@@ -132,7 +134,9 @@ struct SpaceDetailView: View {
     @ViewBuilder
     private func label(for pane: SpacesTabModel.Pane) -> some View {
         if let agent = pane.agent {
-            AgentCardView(agent: agent, hiddenTokens: [.host, .workspace], showsHost: false)
+            AgentCardView(
+                agent: agent, layout: rowLayout?(agent.hostID) ?? .heelerDefault,
+                hiddenTokens: [.host, .workspace], showsHost: false)
         } else {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
@@ -146,6 +150,13 @@ struct SpaceDetailView: View {
             }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Each Host's Agent Row Layout, which the Console sets on the Spaces tab
+    /// so a space's Agent cards follow the Host's Agent List Fields as the
+    /// Agents list's do. Nil leaves a card on its default layout.
+    @Entry var spacesAgentRowLayout: (@MainActor @Sendable (Host.ID) -> AgentRowLayout)? = nil
 }
 
 /// The Spaces tab on an iPhone, or an iPad window too narrow for a sidebar.

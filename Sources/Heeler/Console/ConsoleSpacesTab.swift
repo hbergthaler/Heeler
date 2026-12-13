@@ -76,6 +76,8 @@ extension ConsoleView {
                     showAgents: showAgents)
             }
         }
+        // A space's Agent cards take their Host's layout, as the Agents list's do.
+        .environment(\.spacesAgentRowLayout, { [console] in console.rowLayout(for: $0) })
         .task { await herdrAppShared?.refreshWhileShown() }
     }
 
