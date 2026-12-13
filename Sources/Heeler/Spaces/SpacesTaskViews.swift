@@ -168,6 +168,12 @@ struct TaskDetailView: View {
                 Section {
                     ChatMarkdownView(blocks: ChatMarkdown.blocks(from: task.note))
                         .textSelection(.enabled)
+                        // The list row offers exactly the height it measured
+                        // as a limit, which the blocks' stack shares out by
+                        // flexibility: a long code block lost its last lines.
+                        // The GitHub description and Chat's rows take their
+                        // ideal height for the same reason.
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !task.subtasks.isEmpty {
