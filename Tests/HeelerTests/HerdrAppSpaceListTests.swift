@@ -38,7 +38,8 @@ import Testing
     }
 
     private static func list(
-        _ workspaces: [Host.ID: [ConsoleWorkspace]], agents: [ConsoleAgent] = [], shared json: String = "{}"
+        _ workspaces: [Host.ID: [ConsoleWorkspace]], agents: [ConsoleAgent] = [], shared json: String = "{}",
+        machines: HerdrAppMachines = HerdrAppSpaceListTests.machines
     ) throws -> HerdrAppSpaceList {
         HerdrAppSpaceList(workspaces: workspaces, agents: agents, shared: try shared(json), machines: machines)
     }
@@ -124,9 +125,20 @@ import Testing
             shared: pins)
         #expect(both.pinned.map(\.origin) == ["dotfiles · spark", "local", "dotfiles · local"])
 
-        let alone = try Self.list(
-            [Self.home: [Self.space("sp2a", "app", order: 0), Self.space("wt1", "feat", order: 1)]], shared: pins)
+        let homeSpaces = [Self.home: [Self.space("sp2a", "app", order: 0), Self.space("wt1", "feat", order: 1)]]
+        func listing(_ list: [HerdrAppMachines.Machine]) -> HerdrAppMachines {
+            HerdrAppMachines(home: Self.home, machines: list, hosts: [], overrides: [:])
+        }
+        let alone = try Self.list(homeSpaces, shared: pins, machines: listing([]))
         #expect(alone.pinned.map(\.origin) == [nil, "dotfiles"])
+
+        // As on the desktop, a listed machine counts though no Host has it, and a temporary one does not.
+        let spark = HerdrAppMachines.Machine(name: "spark", coreID: "core-x")
+        let unmatched = try Self.list(homeSpaces, shared: pins, machines: listing([spark]))
+        #expect(unmatched.pinned.map(\.origin) == ["local", "dotfiles · local"])
+        let sandbox = HerdrAppMachines.Machine(name: "sandbox", coreID: "core-t", isTemporary: true)
+        let temporary = try Self.list(homeSpaces, shared: pins, machines: listing([sandbox]))
+        #expect(temporary.pinned.map(\.origin) == [nil, "dotfiles"])
     }
 
     @Test func statusRanksWorkingBlockedDoneIdle() {

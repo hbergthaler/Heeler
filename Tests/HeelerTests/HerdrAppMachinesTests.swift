@@ -138,6 +138,22 @@ import Testing
         #expect(HerdrAppMachines.list(in: .object([:])).isEmpty)
     }
 
+    /// A machine added with `--temp` is listed, but the desktop does not count it.
+    @Test func onlyAMachineThatIsNotTemporaryCounts() {
+        let result = JSONValue.object([
+            "machines": .array([
+                .object(["name": .string("sandbox"), "id": .string("core-t"), "temporary": .bool(true)]),
+                .object(["name": .string("spark"), "id": .string("core-x"), "temporary": .bool(false)]),
+                .object(["name": .string("lab"), "id": .string("core-y")]),
+            ])
+        ])
+        let list = HerdrAppMachines.list(in: result)
+        #expect(list.map(\.isTemporary) == [true, false, false])
+        #expect(Self.machines(list, hosts: []).listsOtherMachines)
+        #expect(!Self.machines(Array(list.prefix(1)), hosts: []).listsOtherMachines)
+        #expect(!Self.machines([], hosts: []).listsOtherMachines)
+    }
+
     @Test func theFixturesRemoteLinkLeadsToItsHost() throws {
         let shared = HerdrAppShared(values: try HerdrAppShared.values(in: ChatFixture.data("herdr-app-shared-v1.json")))
         let link = try #require(shared.tasks.first?.links.dropFirst().first)

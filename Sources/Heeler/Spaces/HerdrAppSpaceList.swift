@@ -55,7 +55,7 @@ struct HerdrAppSpaceList: Equatable, Sendable {
 
         let all = rowsByMachine.flatMap(\.rows)
         let worktrees = shared.spaceWorktrees
-        let hasRemote = workspaces.keys.contains { machines.machine(of: $0) != nil }
+        let hasRemote = machines.listsOtherMachines
         var pinnedIDs: Set<String> = []
         var pinned: [Row] = []
         for id in shared.spacePins.order where !pinnedIDs.contains(id) {

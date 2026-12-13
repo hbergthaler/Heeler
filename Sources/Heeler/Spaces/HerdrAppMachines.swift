@@ -7,6 +7,8 @@ struct HerdrAppMachines: Equatable, Sendable {
     struct Machine: Codable, Equatable, Sendable {
         let name: String
         let coreID: String
+        /// An agent's short-lived sandbox, added with `--temp`, which the desktop leaves out.
+        var isTemporary = false
     }
 
     struct Candidate: Equatable, Sendable {
@@ -19,9 +21,13 @@ struct HerdrAppMachines: Equatable, Sendable {
         guard case .array(let entries) = result["machines"] else { return [] }
         return entries.compactMap { entry in
             guard let name = entry["name"]?.stringValue, let id = entry["id"]?.stringValue else { return nil }
-            return Machine(name: name, coreID: id)
+            return Machine(name: name, coreID: id, isTemporary: entry["temporary"] == .bool(true))
         }
     }
+
+    /// Whether the home's core lists a machine that is not temporary, matched to a Host
+    /// or not: as on the desktop, a pinned home space then says `local`.
+    let listsOtherMachines: Bool
 
     private let home: Host.ID?
     private let hostsByMachine: [String: Host.ID]
@@ -46,6 +52,7 @@ struct HerdrAppMachines: Equatable, Sendable {
             guard host.coreID == nil else { return nil }
             return machines.first { $0.name.caseInsensitiveCompare(host.name) == .orderedSame }
         }
+        listsOtherMachines = machines.contains { !$0.isTemporary }
         self.home = home
         self.hostsByMachine = hostsByMachine
         self.machinesByHost = machinesByHost
