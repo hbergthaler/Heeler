@@ -13186,7 +13186,7 @@
       }
     },
     "Automatic (%@)" : {
-
+      "comment" : "Settings picker choice that follows the automatic match; the argument is the matched Host's or machine's name."
     },
     "Automatic detects what you speak. Choose languages to help recognize mixed speech." : {
       "localizations" : {

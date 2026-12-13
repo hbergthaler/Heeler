@@ -57,7 +57,9 @@ struct HerdrAppHomeSettingsSection: View {
 
     private func automaticMachineTitle(_ store: HerdrAppSharedStore, host: Host.ID) -> String {
         guard let name = store.automaticMachine(of: host) else { return String(localized: "Automatic") }
-        return String(localized: "Automatic (\(name))")
+        return String(
+            localized: "Automatic (\(name))",
+            comment: "Settings picker choice that follows the automatic match; the argument is the matched Host's or machine's name.")
     }
 
     private func selection(_ store: HerdrAppSharedStore, candidates: [Host]) -> Binding<Host.ID?> {
@@ -73,6 +75,8 @@ struct HerdrAppHomeSettingsSection: View {
         guard let detected = candidates.first(where: { $0.id == store.detectedHostID }) else {
             return String(localized: "Automatic")
         }
-        return String(localized: "Automatic (\(detected.displayName))")
+        return String(
+            localized: "Automatic (\(detected.displayName))",
+            comment: "Settings picker choice that follows the automatic match; the argument is the matched Host's or machine's name.")
     }
 }
