@@ -1371,9 +1371,10 @@ struct ConsoleListPresentationStoreTests {
         #expect(!store.isOrderFrozen)
     }
 
-    @Test func filteredAgentSlicesAndSwitcherItemsMemoizeRepeatedIntraFrameReadsAndInvalidateOnChanges() async throws {
-        let (defaults, cleanup) = try makeDefaults()
-        defer { cleanup() }
+    /// A connected Host listing three Agents, two in workspace `w1`
+    /// (`repo-alpha`) and one in `w2` (`repo-beta`). The caller removes
+    /// the Hosts once it is done.
+    private func connectedConsole(defaults: UserDefaults) async throws -> (Host, ConsoleStore) {
         let host = Host.fixture(name: "iPad WAN Studio")
         let snapshot = SessionSnapshot.fixture(
             agents: [
@@ -1386,19 +1387,26 @@ struct ConsoleListPresentationStoreTests {
                 .fixture(workspaceID: "w2", label: "repo-beta"),
             ])
         let transport = ScriptedTransport(snapshot: snapshot)
-        let pins = PinnedAgentsStore(defaults: defaults)
         let console = ConsoleStore(
-            pins: pins, rowLayouts: AgentRowLayoutStore(defaults: defaults)
+            pins: PinnedAgentsStore(defaults: defaults), rowLayouts: AgentRowLayoutStore(defaults: defaults)
         ) { _, subscriptions in
             EventsSession(subscriptions: subscriptions, connect: { transport }, keepalive: nil)
         }
-        defer { console.setHosts([]) }
         console.setHosts([host])
         await console.resume()
         for _ in 0..<200 where console.chatDisplayAgents.count < 3 {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(console.chatDisplayAgents.count == 3)
+        return (host, console)
+    }
+
+    @Test func filteredAgentSlicesAndSwitcherItemsMemoizeRepeatedIntraFrameReadsAndInvalidateOnChanges() async throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let (host, console) = try await connectedConsole(defaults: defaults)
+        defer { console.setHosts([]) }
+        let pins = console.pins
 
         let presentation = ConsoleListPresentationStore(defaults: defaults)
         let slice1 = presentation.filteredAgentSlice(in: console, searchQuery: "")
@@ -1479,30 +1487,8 @@ struct ConsoleListPresentationStoreTests {
     @Test func spaceFilterNarrowsTheFlatListAndInvalidatesTheCaches() async throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
-        let host = Host.fixture(name: "iPad WAN Studio")
-        let snapshot = SessionSnapshot.fixture(
-            agents: [
-                .fixture(paneID: "p1", status: .working, workspaceID: "w1"),
-                .fixture(paneID: "p2", status: .blocked, workspaceID: "w2"),
-                .fixture(paneID: "p3", status: .idle, workspaceID: "w1"),
-            ],
-            workspaces: [
-                .fixture(workspaceID: "w1", label: "repo-alpha"),
-                .fixture(workspaceID: "w2", label: "repo-beta"),
-            ])
-        let transport = ScriptedTransport(snapshot: snapshot)
-        let console = ConsoleStore(
-            pins: PinnedAgentsStore(defaults: defaults), rowLayouts: AgentRowLayoutStore(defaults: defaults)
-        ) { _, subscriptions in
-            EventsSession(subscriptions: subscriptions, connect: { transport }, keepalive: nil)
-        }
+        let (host, console) = try await connectedConsole(defaults: defaults)
         defer { console.setHosts([]) }
-        console.setHosts([host])
-        await console.resume()
-        for _ in 0..<200 where console.chatDisplayAgents.count < 3 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(console.chatDisplayAgents.count == 3)
 
         let presentation = ConsoleListPresentationStore(defaults: defaults)
         func counts() -> [Int] {
