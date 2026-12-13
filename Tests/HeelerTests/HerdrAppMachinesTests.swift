@@ -53,6 +53,17 @@ import Testing
         #expect(otherCore.machine(of: Self.dgx) == nil)
     }
 
+    /// Every Host is matched by core id before any Host is matched by name.
+    @Test func aCoreIDMatchWinsOverAnEarlierHostsNameMatch() {
+        let machines = Self.machines(hosts: [
+            .init(id: Self.other, name: "Spark", coreID: nil),
+            .init(id: Self.dgx, name: "DGX", coreID: "core-x"),
+        ])
+        #expect(machines.host(for: "spark") == Self.dgx)
+        #expect(machines.machine(of: Self.dgx) == "spark")
+        #expect(machines.machine(of: Self.other) == nil)
+    }
+
     @Test func anUnknownMachineHasNoHost() {
         let machines = Self.machines(hosts: [
             .init(id: Self.dgx, name: "DGX", coreID: "core-x"),
