@@ -214,6 +214,16 @@ final class HerdrAppSharedStore {
         return homeResult.record.values == nil
     }
 
+    /// Saves the machine of core id `coreID` as `host`'s choice, nil for automatic.
+    /// A machine is one Host's, so choosing it clears it from every other Host's
+    /// choice: the last choice wins, and only that Host's picker shows the machine.
+    func setMachineOverride(_ coreID: String?, for host: Host.ID) {
+        var overrides = machineOverrides
+        if let coreID { overrides = overrides.filter { $0.value != coreID } }
+        overrides[host] = coreID
+        machineOverrides = overrides
+    }
+
     /// The detection is remembered: a Host answering later changes nothing
     /// while the detected one is still a candidate.
     func desktopAppsAnswered(on ids: Set<Host.ID>) {

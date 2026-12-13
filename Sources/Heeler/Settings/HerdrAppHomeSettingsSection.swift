@@ -43,6 +43,7 @@ struct HerdrAppHomeSettingsSection: View {
     }
 
     /// The Host's choice, a machine's core id, while the home's list has that machine.
+    /// Choosing a machine takes it from any other Host that chose it.
     private func machineSelection(_ store: HerdrAppSharedStore, host: Host.ID) -> Binding<String?> {
         Binding(
             get: {
@@ -51,7 +52,7 @@ struct HerdrAppHomeSettingsSection: View {
                 else { return nil }
                 return coreID
             },
-            set: { store.machineOverrides[host] = $0 })
+            set: { store.setMachineOverride($0, for: host) })
     }
 
     private func automaticMachineTitle(_ store: HerdrAppSharedStore, host: Host.ID) -> String {

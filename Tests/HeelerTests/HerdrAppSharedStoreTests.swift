@@ -514,6 +514,31 @@ import Testing
         #expect(store.machines.located("devbox/sp1").host == Self.mac.id)
     }
 
+    /// A machine is one Host's: choosing it for a second Host clears it from the
+    /// first Host's choice, so the first falls back to its own match and only the
+    /// second holds the machine, also in a new store.
+    @Test func aMachineChosenForASecondHostIsTakenFromTheFirst() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let lab = Host(name: "Lab", address: "lab.local", username: "dev", serverKind: .herdrCore)
+        let devbox = HerdrAppMachines.Machine(name: "devbox", coreID: "core-devbox")
+        let box = Box(hosts: [Self.mac, Self.spark, lab])
+        box.machines = [Self.sparkMachine, devbox]
+        box.coreIDs = [Self.spark.id: Self.sparkMachine.coreID]
+        let store = store(box, defaults: defaults)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        store.setMachineOverride(devbox.coreID, for: Self.spark.id)
+        #expect(store.machines.machine(of: Self.spark.id) == devbox.name)
+
+        // Spark is listed before Lab: were both choices kept, devbox would stay Spark's.
+        store.setMachineOverride(devbox.coreID, for: lab.id)
+        #expect(store.machineOverrides == [lab.id: devbox.coreID])
+        #expect(store.machines.host(for: devbox.name) == lab.id)
+        #expect(store.machines.machine(of: Self.spark.id) == Self.sparkMachine.name)
+        #expect(self.store(box, defaults: defaults).machineOverrides == [lab.id: devbox.coreID])
+    }
+
     /// Polls until `condition` holds, sleeping so the app model's tasks run.
     private func waitUntil(
         _ comment: Comment, timeout: Duration = .seconds(5),
