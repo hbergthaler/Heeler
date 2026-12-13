@@ -122,7 +122,7 @@ struct SpacesTabModel: Equatable, Sendable {
             return all.first { $0.row.machine == link.machine && $0.folder == link.folder }
         }
 
-        func linkRow(_ link: HerdrAppShared.Link, at index: Int, of task: HerdrAppShared.Task) -> LinkRow {
+        func linkRow(_ link: HerdrAppShared.Link, at index: Int, local: String?) -> LinkRow {
             let space = all.first { $0.id == link.space } ?? successor(of: link)
             let pane = link.pane?.terminal.flatMap { terminal -> Pane? in
                 let id = machines.located(terminal).id
@@ -133,10 +133,8 @@ struct SpacesTabModel: Equatable, Sendable {
             let machine: String? =
                 if let machine = link.machine, !machine.isEmpty {
                     machine
-                } else if task.links.contains(where: { $0.machine?.isEmpty == false }) {
-                    String(localized: "local")
                 } else {
-                    nil
+                    local
                 }
             var label = link.pane?.label ?? ""
             if space != nil, pane == nil, !label.isEmpty {
@@ -163,7 +161,9 @@ struct SpacesTabModel: Equatable, Sendable {
         }
 
         func taskRow(_ task: HerdrAppShared.Task) -> TaskRow {
-            let links = task.links.enumerated().map { linkRow($1, at: $0, of: task) }
+            let local: String? =
+                task.links.contains { $0.machine?.isEmpty == false } ? String(localized: "local") : nil
+            let links = task.links.enumerated().map { linkRow($1, at: $0, local: local) }
             let first = links.first.flatMap { $0.state == .open ? $0.tile : nil }
             return TaskRow(
                 id: task.id, title: task.title, tile: HerdrAppTile.task(task, firstSpace: first), isDone: task.done,
