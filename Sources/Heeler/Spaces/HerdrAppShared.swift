@@ -21,8 +21,6 @@ struct HerdrAppShared: Equatable, Sendable {
         "pane-switcher.order",
     ]
 
-    private static let maximumFileSize = 4 << 20
-
     struct Icon: Equatable, Sendable {
         let text: String?
         let color: String?
@@ -153,14 +151,11 @@ struct HerdrAppShared: Equatable, Sendable {
     }
 
     /// The mirrored keys of `<home>/.config/herdr-app/shared.json`, nil when there is no such file.
+    /// It is read as harness configuration files are, so one too large or not read whole throws.
     static func read(home: String, over files: any HarnessConfigFileAccess) async throws -> [String: JSONValue]? {
-        let slice = try await files.readHostFileRange(
-            RemoteFileRange(path: "\(home)/.config/herdr-app/shared.json", offset: 0, maxBytes: maximumFileSize))
-        guard let length = slice.length else { return nil }
-        guard length <= UInt64(maximumFileSize), UInt64(slice.data.count) == length else {
-            throw ReadError.incomplete
-        }
-        return try values(in: slice.data)
+        guard let file = try await HarnessConfigEditor(files: files).read("\(home)/.config/herdr-app/shared.json")
+        else { return nil }
+        return try values(in: file)
     }
 
     // MARK: Fields
@@ -320,9 +315,5 @@ struct HerdrAppShared: Equatable, Sendable {
             }
         }
         text += "\""
-    }
-
-    private enum ReadError: Error {
-        case incomplete
     }
 }
