@@ -35,7 +35,12 @@ import Testing
         #expect(HerdrAppTile.leadingEmoji(of: "\u{1F5A5} server") == "\u{1F5A5}")
         #expect(HerdrAppTile.leadingEmoji(of: "\u{2764}\u{FE0F} x") == "\u{2764}\u{FE0F}")
         #expect(HerdrAppTile.leadingEmoji(of: "\u{2764} x") == nil)
+        #expect(HerdrAppTile.leadingEmoji(of: "\u{231A} timers") == "\u{231A}")
+        #expect(HerdrAppTile.leadingEmoji(of: "\u{231A}\u{FE0E} timers") == nil)
+        #expect(HerdrAppTile.leadingEmoji(of: "😊\u{FE0E} notes") == nil)
+        #expect(HerdrAppTile.leadingEmoji(of: "\u{1F5A5}\u{FE0E} server") == nil)
         #expect(HerdrAppTile.leadingEmoji(of: "1\u{FE0F}\u{20E3} one") == "1\u{FE0F}\u{20E3}")
+        #expect(HerdrAppTile.leadingEmoji(of: "1\u{FE0E}\u{20E3} one") == nil)
         #expect(HerdrAppTile.leadingEmoji(of: "1 one") == nil)
         #expect(HerdrAppTile.leadingEmoji(of: "🇦🇹 at") == "🇦🇹")
         #expect(HerdrAppTile.leadingEmoji(of: "👩\u{200D}💻 dev") == "👩\u{200D}💻")
@@ -54,6 +59,7 @@ import Testing
         #expect(HerdrAppTile.text("  ") == nil)
         #expect(HerdrAppTile.avatar(of: "dotfiles") == "D")
         #expect(HerdrAppTile.avatar(of: "🚀 ship") == "🚀")
+        #expect(HerdrAppTile.avatar(of: "\u{231A}\u{FE0E} timers") == "\u{231A}")
         #expect(HerdrAppTile.avatar(of: "") == "?")
     }
 
@@ -130,6 +136,18 @@ import Testing
         let shared = try Self.shared("{}")
         #expect(HerdrAppTile.space(id: "s1", name: "🚀 ship", isNamed: true, machine: nil, in: shared).isEmoji)
         #expect(!HerdrAppTile.space(id: "s1", name: "ship", isNamed: true, machine: nil, in: shared).isEmoji)
+    }
+
+    @Test func aTextPresentationSelectorIsNoEmoji() throws {
+        let shared = try Self.shared(#"{"space.icons": {"s1": {"text": "\u231A\uFE0E", "color": "red"}}}"#)
+        let own = HerdrAppTile.space(id: "s1", name: "box", isNamed: true, machine: nil, in: shared)
+        #expect(own == HerdrAppTile(text: "\u{231A}\u{FE0E}", fill: .color("#d6534e")))
+        #expect(!own.isEmoji)
+        // A name falls back to its first code point, as the desktop's `[...name][0]`: a bare watch, an emoji.
+        let named = HerdrAppTile.space(
+            id: "s2", name: "\u{231A}\u{FE0E} timers", isNamed: true, machine: nil, in: shared)
+        #expect(named == HerdrAppTile(text: "\u{231A}", fill: .color("#22a99a")))
+        #expect(named.isEmoji)
     }
 
     // MARK: Tasks

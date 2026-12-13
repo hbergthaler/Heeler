@@ -38,8 +38,9 @@ struct HerdrAppTile: Equatable, Sendable {
         return mark[colorNames[key] ?? key]
     }
 
+    /// The text's first glyph when it is an emoji; nil when it carries U+FE0E, the text-presentation selector.
     static func leadingEmoji(of text: String) -> String? {
-        guard let character = text.first else { return nil }
+        guard let character = text.first, !character.unicodeScalars.contains("\u{FE0E}") else { return nil }
         let scalars = Array(character.unicodeScalars)
         let first = scalars[0]
         let second = scalars.count > 1 ? scalars[1] : nil
@@ -59,8 +60,9 @@ struct HerdrAppTile: Equatable, Sendable {
         return isEmoji ? String(character) : nil
     }
 
+    /// A name's leading emoji, else its first code point uppercased, as the desktop's `[...name][0]`.
     static func avatar(of name: String) -> String {
-        leadingEmoji(of: name) ?? name.first.map { $0.uppercased() } ?? "?"
+        leadingEmoji(of: name) ?? name.unicodeScalars.first.map { String($0).uppercased() } ?? "?"
     }
 
     /// An own tile text as shown: a leading emoji, else its first two characters; nil when empty.
