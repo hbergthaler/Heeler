@@ -76,6 +76,62 @@ import Testing
         #expect(store.homeHostID == Self.spark.id)
     }
 
+    /// Through the app model's own observers: removing the remembered home
+    /// leaves the set of Hosts whose desktop app answered as it was, so the
+    /// catalog change itself hands the home to a Host that already answered.
+    @Test func removingTheRememberedHomeHandsItToAHostThatAlreadyAnswered() async throws {
+        // The app model keeps its home in the standard defaults; what this
+        // test changes there is put back.
+        let standard = UserDefaults.standard
+        let keys = ["herdr-app.home.detected", "herdr-app.shared.v1"]
+        let saved = keys.map { standard.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) { standard.set(value, forKey: key) }
+        }
+        // A launch before this one detected Mac, which is offline now.
+        HerdrAppSharedStore(
+            defaults: standard, hosts: { [Self.mac] }, isReachable: { _ in false }, read: { _ in nil }
+        ).desktopAppsAnswered(on: [Self.mac.id])
+
+        let sparkCore = ScriptedCoreTransport(
+            subscribeResults: [.object(["seq": .number(1), "channel": .number(1), "terminals": .array([])])])
+        await sparkCore.setDesktopApp(running: true)
+        let macID = Self.mac.id
+        let console = ConsoleStore(
+            connectCore: { _ in throw TransportError.sshUnreachable(detail: "offline") },
+            makeCoreSession: { host in
+                let isOffline = host.id == macID
+                return HerdrCoreHostSession(
+                    connect: {
+                        if isOffline { throw TransportError.sshUnreachable(detail: "offline") }
+                        return sparkCore
+                    },
+                    reconnectPolicy: ReconnectPolicy(
+                        initialDelay: .seconds(60), multiplier: 1, maxDelay: .seconds(60)),
+                    keepalive: nil)
+            },
+            herdrAppRename: true)
+        defer { console.setHosts([]) }
+        let hostStore = HostStore(volatileHosts: [Self.mac, Self.spark])
+        let app = HeelerAppModel(
+            pushRegistration: PushRegistrationStore(
+                client: ScriptedPushRegistrationClient(), environment: .sandbox),
+            sceneDirectory: AgentSceneDirectory(), hostStore: hostStore, console: console)
+        #expect(app.herdrAppShared.homeHostID == Self.mac.id)
+
+        app.start()
+        try await waitUntil("Spark's desktop app to answer") {
+            console.hostDesktopAppNaming[Self.spark.id] != nil
+        }
+        // The answering set's observer hears Spark while Mac is still listed.
+        for _ in 0..<10 { await Task.yield() }
+        #expect(app.herdrAppShared.homeHostID == Self.mac.id)
+
+        try hostStore.remove(Self.mac.id)
+
+        try await waitUntil("Spark to become home") { app.herdrAppShared.homeHostID == Self.spark.id }
+    }
+
     @Test func theOverrideWinsAndBothSurviveANewStore() throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -268,5 +324,18 @@ import Testing
         #expect(reloaded.machineOverrides == [lab.id: "spark"])
         #expect(reloaded.machines.host(for: "spark") == lab.id)
         #expect(reloaded.automaticMachines.host(for: "spark") == Self.spark.id)
+    }
+
+    /// Polls until `condition` holds, sleeping so the app model's tasks run.
+    private func waitUntil(
+        _ comment: Comment, timeout: Duration = .seconds(5),
+        condition: () async -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if await condition() { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await condition(), comment)
     }
 }

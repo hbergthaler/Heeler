@@ -445,6 +445,9 @@ final class HeelerAppModel {
                 liveActivityHosts.publish(hosts)
             }
             console.setHosts(hosts, hostsOutOfSight: hostStore.hostsOutOfSight)
+            // Removing the home can leave the answering set watched below as
+            // it was, so a Host that already answered takes over here.
+            herdrAppShared.desktopAppsAnswered(on: Set(console.hostDesktopAppNaming.keys))
             notificationPreferences.setHosts(hosts, rexKernels: console.hostCoreKernels)
             liveActivities.layoutsDidChange()
             hostUpdates.catalogDidChange()
