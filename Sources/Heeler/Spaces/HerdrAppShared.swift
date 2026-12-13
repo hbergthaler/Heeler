@@ -17,7 +17,7 @@ struct HerdrAppShared: Equatable, Sendable {
     /// Two keys are read under their current name first and a former one second.
     static let keys = [
         "tasks.v1", "space.pins", "space.icons", "space.colors", "space.worktrees", "space.handoffs",
-        "launcher.pins", "launcher.list", "panes.hidden", "hide-pane.hidden", "agents.order",
+        "launcher.pins", "launcher.list", "launcher.icons", "panes.hidden", "hide-pane.hidden", "agents.order",
         "pane-switcher.order",
     ]
 
@@ -77,6 +77,8 @@ struct HerdrAppShared: Equatable, Sendable {
             let name: String
             let key: String
             let label: String
+            /// A project folder's (key `f/…`) comes from `launcher.icons` by that key, any
+            /// other entry's from its `spec`, as the desktop's mods read them.
             let icon: Icon?
         }
 
@@ -131,7 +133,10 @@ struct HerdrAppShared: Equatable, Sendable {
         spaceWorktrees = Self.stringFields(values["space.worktrees"])
         spaceHandoffs = Self.stringFields(values["space.handoffs"])
         launcherPins = Self.strings(values["launcher.pins"])
-        launchers = Self.elements(values["launcher.list"]?["lists"]).compactMap(Self.launcherList)
+        let folderIcons = Self.fields(values["launcher.icons"])
+        launchers = Self.elements(values["launcher.list"]?["lists"]).compactMap {
+            Self.launcherList($0, folderIcons: folderIcons)
+        }
         hiddenPanes = Self.elements(Self.current(values, "panes.hidden", else: "hide-pane.hidden"))
             .compactMap(Self.hiddenPane)
         let order = Self.current(values, "agents.order", else: "pane-switcher.order")
@@ -207,17 +212,18 @@ struct HerdrAppShared: Equatable, Sendable {
             machine: withMachine ? value["machine"]?.stringValue : nil)
     }
 
-    private static func launcherList(_ value: JSONValue) -> LauncherList? {
+    private static func launcherList(_ value: JSONValue, folderIcons: [String: JSONValue]) -> LauncherList? {
         guard case .object = value else { return nil }
         let machine = value["machine"]?.stringValue
         return LauncherList(
             machine: machine, home: value["home"]?.stringValue ?? "",
             entries: elements(value["entries"]).compactMap { entry in
                 guard let name = entry["name"]?.stringValue else { return nil }
+                let key = entry["extra"]?["key"]?.stringValue ?? "l/\(machine ?? "")/\(name)"
+                let stored = key.hasPrefix("f/") ? folderIcons[key] : entry["spec"]?["icon"]
                 return LauncherList.Entry(
-                    name: name, key: entry["extra"]?["key"]?.stringValue ?? "l/\(machine ?? "")/\(name)",
-                    label: entry["spec"]?["label"]?.stringValue ?? name,
-                    icon: icon(entry["spec"]?["icon"], withMachine: false))
+                    name: name, key: key, label: entry["spec"]?["label"]?.stringValue ?? name,
+                    icon: icon(stored, withMachine: false))
             })
     }
 
