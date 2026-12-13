@@ -12,6 +12,9 @@ import Testing
         var reachable: Set<Host.ID>
         var answer: Result<[String: JSONValue]?, any Error> = .success([:])
         var reads: [Host.ID] = []
+        /// Parks the next read in `heldRead`, and only that one: a later read
+        /// returns at once, so a test that reads too often fails its check
+        /// instead of hanging.
         var holdsRead = false
         var heldRead: CheckedContinuation<Void, Never>?
         var machines: [HerdrAppMachines.Machine]?
@@ -51,7 +54,10 @@ import Testing
             isReachable: { box.reachable.contains($0) },
             read: { id in
                 box.reads.append(id)
-                if box.holdsRead { await withCheckedContinuation { box.heldRead = $0 } }
+                if box.holdsRead {
+                    box.holdsRead = false
+                    await withCheckedContinuation { box.heldRead = $0 }
+                }
                 return try box.answer.get()
             },
             machines: { _ in box.machines },
@@ -241,7 +247,8 @@ import Testing
         store.overrideHostID = Self.spark.id
         let second = Task { await store.refresh() }
         for _ in 0..<10 { await Task.yield() }
-        box.holdsRead = false
+        // The new home is not read while the old home's read runs.
+        #expect(box.reads == [Self.mac.id])
         box.heldRead?.resume()
         await first.value
         await second.value
