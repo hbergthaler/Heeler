@@ -22,8 +22,14 @@ extension ConsoleView {
         listPresentation.setSpaceFilter(
             ConsoleSpaceFilter(hostID: row.hostID, workspaceID: row.workspaceID, name: row.name))
         selectedTab.wrappedValue = .agents
-        // A narrow layout lands on the list, not on an Agent left open there.
-        if horizontalSizeClass != .regular { clearSelection() }
+        if horizontalSizeClass == .regular {
+            // The chip and the filtered list are in the sidebar, which
+            // portrait hides until asked: show it, as search does.
+            splitVisibilities[.agents, default: ConsoleSplitVisibilityState()].showSidebar()
+        } else {
+            // A narrow layout lands on the list, not on an Agent left open there.
+            clearSelection()
+        }
     }
 
     @ViewBuilder
