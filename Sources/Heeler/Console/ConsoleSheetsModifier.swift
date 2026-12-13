@@ -282,7 +282,9 @@ extension ConsoleView {
                 ConsoleSheetContent(sheetPresentation) { hostIssuesSheet(presentation: $0) }
             }
             .sheet(isPresented: $isShowingHostsSheet, onDismiss: {
-                hostsTabRequest = nil
+                // Open in Usage can close a narrowed sheet into the Hosts tab with
+                // Usage requested; leaving that tab clears the request.
+                if !isHostsTabSelected { hostsTabRequest = nil }
                 // `moveUsage` waits while the sheet is open; move for the current width.
                 moveUsage(underHosts: usageUnderHosts)
             }) {
