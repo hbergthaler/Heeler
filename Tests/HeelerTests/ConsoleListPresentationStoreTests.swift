@@ -101,6 +101,38 @@ struct ConsoleListPresentationStoreTests {
         #expect(ConsoleListPresentationStore(defaults: defaults).spaceFilter == nil)
     }
 
+    @Test func aHostFilterPickedAfterASpaceFilterLeavesTheSpaceListed() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let hosts = [host, quiet]
+        let agents = [
+            consoleAgent(host: host, paneID: "p1", status: .working),
+            consoleAgent(host: host, paneID: "p2", status: .error, workspaceID: "w2"),
+            consoleAgent(host: quiet, paneID: "p1", status: .idle, workspaceID: "w2"),
+        ]
+        let space = ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler")
+        let store = ConsoleListPresentationStore(defaults: defaults)
+
+        // The space's own Host decides; the shared Host filter stays for Terminals.
+        store.setSpaceFilter(space)
+        store.setHostFilter([quiet.id])
+        #expect(store.spaceFilter == space)
+        #expect(store.hostFilter == [quiet.id])
+        #expect(store.sections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[1].id])
+        #expect(store.workspaceSections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[1].id])
+
+        // Without the space, the Host filter narrows the Agents again.
+        store.clearSpaceFilter()
+        #expect(store.sections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[2].id])
+        #expect(store.workspaceSections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[2].id])
+    }
+
     @Test func spaceFilteredSurfaceSaysTheSpaceIsEmpty() {
         #expect(ConsoleAgentsSurface(
             hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,
@@ -1382,10 +1414,15 @@ struct ConsoleListPresentationStoreTests {
 
         let presentation = ConsoleListPresentationStore(defaults: defaults)
         func counts() -> [Int] {
-            [
-                presentation.filteredAgentSlice(in: console).filteredIDs.count,
-                presentation.sectionsWithVisibleIDs(hosts: [host], console: console).visibleAgentIDs.count,
-                presentation.workspaceCardsWithVisibleIDs(hosts: [host], console: console).visibleAgentIDs.count,
+            let hostFilter = presentation.hostFilter
+            return [
+                presentation.filteredAgentSlice(in: console, filteredHostIDs: hostFilter).filteredIDs.count,
+                presentation.sectionsWithVisibleIDs(
+                    hosts: [host], console: console, filteredHostIDs: hostFilter
+                ).visibleAgentIDs.count,
+                presentation.workspaceCardsWithVisibleIDs(
+                    hosts: [host], console: console, filteredHostIDs: hostFilter
+                ).visibleAgentIDs.count,
             ]
         }
         #expect(counts() == [3, 3, 3])
@@ -1401,6 +1438,15 @@ struct ConsoleListPresentationStoreTests {
 
         presentation.clearSpaceFilter()
         #expect(counts() == [3, 3, 3])
+
+        // A Host filter picked after the space leaves its Agents listed in
+        // every view, and narrows them again once the space is cleared.
+        let elsewhere = Host.fixture(name: "Elsewhere", address: "elsewhere.example")
+        presentation.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w1", name: "repo-alpha"))
+        presentation.setHostFilter([elsewhere.id])
+        #expect(counts() == [2, 2, 2])
+        presentation.clearSpaceFilter()
+        #expect(counts() == [0, 0, 0])
     }
 
     @Test func workspaceAndAgentRowKeysIsolateSiblingAndWireRevisionChanges() throws {

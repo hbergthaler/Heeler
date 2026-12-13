@@ -760,6 +760,7 @@ final class ConsoleListPresentationStore {
         let freezeGen = orderFreezeGeneration
         let statusFilter = self.statusFilter
         let spaceFilter = self.spaceFilter
+        let shownHostIDs = agentHostFilter(filteredHostIDs)
         _ = console.chatDisplayAgents
         let agentsRevision = console.chatDisplayAgentsRevision
         let pinsRevision = console.pins.revision
@@ -781,7 +782,7 @@ final class ConsoleListPresentationStore {
         return PerfTrace.span("console.list.filtered-agents") {
             let ordered = orderedAgents(in: console, searchQuery: trimmedSearch)
             let hostFiltered = ordered.filter {
-                (filteredHostIDs.isEmpty || filteredHostIDs.contains($0.hostID))
+                (shownHostIDs.isEmpty || shownHostIDs.contains($0.hostID))
                     && spaceFilter?.admits($0) ?? true
             }
             let searched =
@@ -936,8 +937,9 @@ final class ConsoleListPresentationStore {
         let agentPositions = Dictionary(
             searched.enumerated().map { ($0.element.id, $0.offset) },
             uniquingKeysWith: { first, _ in first })
+        let shownHostIDs = agentHostFilter(filteredHostIDs)
         let groups = ConsoleHostSectionGroup.grouping(
-            hosts.filter { filteredHostIDs.isEmpty || filteredHostIDs.contains($0.id) })
+            hosts.filter { shownHostIDs.isEmpty || shownHostIDs.contains($0.id) })
         let freezeSections = isOrderFrozen && !isSearching
         if freezeSections, frozenWorkspaceRanks.isEmpty, !lastDisplayedWorkspaceIDs.isEmpty {
             frozenWorkspaceRanks = Dictionary(
@@ -1115,7 +1117,8 @@ final class ConsoleListPresentationStore {
 
     /// The Hosts both lists show, held as the records of their Servers: a
     /// record's id outlasts an edit of its Host, and any one of them selects
-    /// the whole Host (ADR 0047). Empty shows every Host.
+    /// the whole Host (ADR 0047). Empty shows every Host. The Agents list sets
+    /// it aside while a space filter is set (`agentHostFilter`).
     private(set) var hostFilter: Set<Host.ID>
 
     func setHostFilter(_ hostIDs: Set<Host.ID>) {
@@ -1204,6 +1207,14 @@ final class ConsoleListPresentationStore {
         clearFrozenRanks()
         spaceFilter = nil
         defaults.removeObject(forKey: Self.spaceFilterDefaultsKey)
+    }
+
+    /// The Host filter the Agents views apply: the shared `filteredHostIDs`,
+    /// or no Host filter while a space filter is set, as the space's own Host
+    /// decides. A Host filter picked after the space so never empties its
+    /// list; Terminals keep honouring it.
+    private func agentHostFilter(_ filteredHostIDs: Set<Host.ID>) -> Set<Host.ID> {
+        spaceFilter == nil ? filteredHostIDs : []
     }
 
     private(set) var mode: ConsoleListPresentationMode
@@ -1427,7 +1438,8 @@ final class ConsoleListPresentationStore {
         let effectiveAgents = orderedAgents(agents, searchQuery: searchQuery)
         let searched = searchedAgents(effectiveAgents, searchQuery: searchQuery)
         let agentsByHost = Dictionary(grouping: searched, by: \.hostID)
-        let visible = hosts.filter { filteredHostIDs.isEmpty || filteredHostIDs.contains($0.id) }
+        let shownHostIDs = agentHostFilter(filteredHostIDs)
+        let visible = hosts.filter { shownHostIDs.isEmpty || shownHostIDs.contains($0.id) }
 
         return ConsoleHostSectionGroup.grouping(visible).compactMap { group in
             guard let first = group.servers.first else { return nil }
