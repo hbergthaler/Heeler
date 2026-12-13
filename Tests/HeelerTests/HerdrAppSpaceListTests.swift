@@ -174,6 +174,34 @@ import Testing
         #expect(list.groups.first?.rows.map(\.isNested) == [false, false, true, true])
     }
 
+    @Test func aPinnedCheckoutPassesItsWorktreesToAnotherOfItsRepository() throws {
+        // API and Docs are spaces of one checkout. The desktop records feature under API, the first, though it is
+        // pinned, and nests it under Docs, the first unpinned one.
+        let workspaces = [
+            Self.home: [
+                Self.space("sp2a", "API", order: 0), Self.space("wt1", "feature", order: 1),
+                Self.space("sp2b", "Docs", order: 2),
+            ]
+        ]
+        let mains = [
+            Self.agent(space: "sp2a", status: .idle, checkout: Self.checkout(of: "/work/app")),
+            Self.agent(space: "sp2b", status: .idle, checkout: Self.checkout(of: "/work/app")),
+        ]
+        let worktree = Self.agent(
+            space: "wt1", status: .idle, checkout: Self.checkout(of: "/work/app", at: "/work/feature"))
+        let pins = #"{"space.pins":{"order":["sp2a"]},"space.worktrees":{"wt1":"API"}}"#
+
+        let known = try Self.list(workspaces, agents: mains + [worktree], shared: pins)
+        #expect(known.pinned.map(\.id) == ["sp2a"])
+        #expect(Self.ids(known.groups.first) == ["sp2b", "wt1"])
+        #expect(known.groups.first?.rows.map(\.isNested) == [false, true])
+
+        // With no Agent to tell its repository, feature nests only by the recorded name, and API is pinned.
+        let unknown = try Self.list(workspaces, agents: mains, shared: pins)
+        #expect(Self.ids(unknown.groups.first) == ["wt1", "sp2b"])
+        #expect(unknown.groups.first?.rows.map(\.isNested) == [false, false])
+    }
+
     @Test func pinnedRowsSayWhereTheyComeFrom() throws {
         let pins = #"{"space.pins":{"order":["spark/sp9c","sp2a","wt1"]},"space.worktrees":{"spark/sp9c":"dotfiles","wt1":"dotfiles"}}"#
         let both = try Self.list(

@@ -110,16 +110,20 @@ struct HerdrAppSpaceList: Equatable, Sendable {
             }
         }
 
-        /// The id of the checkout a worktree nests under; nil for a checkout and for a worktree whose checkout is not
-        /// listed. The desktop records only that checkout's name: once the worktree and a checkout of the name tell
-        /// their repositories, the repository decides, so a same-named checkout of another one takes none. A worktree
-        /// the desktop has not recorded yet, as one Heeler just made, nests by the repository its Agents tell.
+        /// The id of the checkout a worktree nests under; nil for a checkout and for a worktree with no listed checkout
+        /// of its repository. The desktop records only the name of the repository's first checkout, pinned or not, and
+        /// nests the worktree under the first unpinned one. Once the worktree and a checkout of the name tell their
+        /// repositories, the repository decides, so a same-named checkout of another one takes none. While no checkout
+        /// of the name is listed, as when that one is pinned, the worktree's repository alone decides. A worktree the
+        /// desktop has not recorded yet, as one Heeler just made, nests by the repository its Agents tell.
         func parent(of row: Row) -> String? {
             guard let name = worktrees[row.id] else {
                 guard row.isLinkedWorktree, let repository = row.repoKey else { return nil }
                 return byRepository[repository]
             }
-            if let repository = row.repoKey, namesWithRepository.contains(name) { return byRepository[repository] }
+            if let repository = row.repoKey, namesWithRepository.contains(name) || byName[name] == nil {
+                return byRepository[repository]
+            }
             return byName[name]
         }
     }
