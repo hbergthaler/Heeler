@@ -255,6 +255,36 @@ import os
         #expect(box.reads.count == 2)
     }
 
+    /// Strings compare by canonical equivalence, while revisions hash the
+    /// scalars read: a title whose é (U+00E9) is written as e and a combining
+    /// acute accent (U+0065 U+0301) is a new `tasks.v1` revision, also in the
+    /// file a new store loads.
+    @Test func aLetterEncodedAnotherWayIsANewRevision() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func tasks(titled title: String) -> [String: JSONValue] {
+            ["tasks.v1": .object(["tasks": .array([.object(["id": .string("t1"), "title": .string(title)])])])]
+        }
+        let composed = tasks(titled: "Caf\u{E9}")
+        let decomposed = tasks(titled: "Cafe\u{301}")
+        #expect(decomposed == composed)
+        let box = Box(hosts: [Self.mac])
+        box.answer = .success(composed)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        let composedRevision = try #require(store.shared?.revisions["tasks.v1"])
+
+        box.answer = .success(decomposed)
+        await store.refresh()
+        let revision = HerdrAppShared(values: decomposed).revisions["tasks.v1"]
+        #expect(revision != composedRevision)
+        #expect(store.shared?.revisions["tasks.v1"] == revision)
+        let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
+        #expect(reloaded.shared?.revisions["tasks.v1"] == revision)
+    }
+
     @Test func noHomeOrAnUnreachableHomeIsNeverRead() async {
         let box = Box(hosts: [Self.mac])
         let store = store(box)

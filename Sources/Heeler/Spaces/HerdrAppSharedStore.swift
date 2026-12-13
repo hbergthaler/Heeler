@@ -265,8 +265,12 @@ final class HerdrAppSharedStore {
             let lastMachines = homeResult?.record.machines
             let record = Record(
                 hostID: hostID, username: username, values: values, machines: machines ?? lastMachines)
-            guard result?.record != record else { return }
-            result = Loaded(record)
+            let loaded = Loaded(record)
+            // Strings compare by canonical equivalence, while revisions hash the
+            // scalars read: a read that only encodes a letter another way has an
+            // equal record and a new revision, so it is stored all the same.
+            if let result, result.record == record, result.shared.revisions == loaded.shared.revisions { return }
+            result = loaded
             recordFile?.save(record)
         }
         self.reading = (hostID: hostID, username: username, task: reading)
