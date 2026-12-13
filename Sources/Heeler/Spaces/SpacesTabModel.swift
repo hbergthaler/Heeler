@@ -55,7 +55,6 @@ struct SpacesTabModel: Equatable, Sendable {
     }
 
     struct Group: Equatable, Sendable {
-        let machine: String?
         let title: String?
         let spaces: [Space]
     }
@@ -106,7 +105,6 @@ struct SpacesTabModel: Equatable, Sendable {
         let hasMachine = (list.pinned + list.groups.flatMap(\.rows)).contains { $0.machine != nil }
         groups = list.groups.map { group in
             Group(
-                machine: group.machine,
                 title: hasMachine ? group.machine ?? String(localized: "local") : nil,
                 spaces: group.rows.map(space))
         }
