@@ -145,12 +145,17 @@ import Testing
         let ranked: [AgentStatus] = [.working, .blocked, .done, .idle]
         for (index, higher) in ranked.enumerated() {
             for lower in ranked.dropFirst(index + 1) {
-                let agents = [Self.agent(status: lower), Self.agent(status: higher)]
-                #expect(HerdrAppSpaceList.status(of: agents) == higher, "\(higher) over \(lower)")
+                // Both orders, so neither the first nor the last Agent wins by its place.
+                for (first, second) in [(lower, higher), (higher, lower)] {
+                    let agents = [Self.agent(status: first), Self.agent(status: second)]
+                    #expect(HerdrAppSpaceList.status(of: agents) == higher, "\(first.rawValue), \(second.rawValue)")
+                }
             }
         }
         #expect(HerdrAppSpaceList.status(of: []) == nil)
         #expect(HerdrAppSpaceList.status(of: [Self.agent(status: .unknown)]) == nil)
+        // Idle wins no pair, so a space whose only Agent is idle shows that idle Agents count.
+        #expect(HerdrAppSpaceList.status(of: [Self.agent(status: .idle)]) == .idle)
     }
 
     @Test func statusFollowsThePurrnessHandoffMapping() {
