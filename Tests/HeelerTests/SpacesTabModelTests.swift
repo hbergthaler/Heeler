@@ -257,11 +257,15 @@ import Testing
             Self.terminal(paneID: "p1", tabPosition: 1, order: 1, agent: "pi", terminalID: "t-pi"),
             Self.terminal(paneID: "w1", tabPosition: 1, order: 2, agent: "pi"),
             Self.terminal(host: Self.dgx, paneID: "x1", space: "sp9c", tabPosition: 1, order: 0, terminalID: "t-x"),
+            // t-gone moved to sp2b, so its link, which names sp2a, has no pane.
+            Self.terminal(paneID: "g1", space: "sp2b", tabPosition: 1, order: 0, terminalID: "t-gone"),
         ]
         let agents = [Self.agent(paneID: "p1", status: .idle), Self.agent(paneID: "w1", status: .working)]
         let model = Self.model(Self.fixtureSpaces, agents: agents, terminals: terminals, shared: shared)
+        #expect(model.space("sp2b")?.tabs.flatMap(\.panes).map(\.terminal.terminalID) == ["t-gone"])
         let links = try #require(model.task("a")?.links)
         #expect(links.map { $0.pane?.paneID } == ["s1", "p1", "x1", nil, nil])
+        #expect(links.map(\.spaceID) == ["sp2a", "sp2a", "spark/sp9c", "sp2a", "sp2a"])
         #expect(links.map(\.status) == [nil, .idle, nil, .working, .working])
         #expect(links[3].text.hasSuffix("(gone)"))
     }
