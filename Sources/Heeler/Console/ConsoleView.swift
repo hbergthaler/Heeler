@@ -422,10 +422,12 @@ struct ConsoleView: View {
     /// Whether a Home found or chosen waits to show in the tabs: while any
     /// reason here holds, never with the iPad sidebar. In the Settings tab,
     /// Spaces could move Settings under Hosts on a fresh stack and drop the
-    /// page being edited.
+    /// page being edited. In the Usage tab, Spaces could move Usage under
+    /// Hosts onto a fresh dashboard, dropping the range, breakdown and held
+    /// day.
     var holdsHomeExists: Bool {
         guard !usesSidebarNavigation else { return false }
-        return isSettingsTabSelected
+        return isSettingsTabSelected || isUsageTabSelected
     }
 
     /// The Home as the tabs show it and `settingsUnderHosts` and
@@ -468,7 +470,10 @@ struct ConsoleView: View {
     /// dropping a Server's page and an unsaved Edit Host form. The sheet's
     /// dismiss handler runs the move then. Both ways reselect Usage through
     /// `selectedTab`, which places it under Hosts or in its own tab by
-    /// `usageUnderHosts`.
+    /// `usageUnderHosts`. The page under Hosts is a new
+    /// `AgentUsageDashboard`, starting with its default range and breakdown;
+    /// `holdsHomeExists` keeps a Home that comes while the Usage tab is open
+    /// from moving Usage there.
     func moveUsage(underHosts: Bool) {
         if underHosts {
             guard isUsageTabSelected, !isShowingHostsSheet else { return }
