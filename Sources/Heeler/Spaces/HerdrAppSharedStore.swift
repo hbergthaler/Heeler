@@ -48,7 +48,8 @@ final class HerdrAppSharedStore {
     private(set) var detectedHostID: Host.ID?
     private var result: Loaded?
 
-    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// The running read and the Host it reads.
+    @ObservationIgnored private var reading: (hostID: Host.ID, task: Task<Void, Never>)?
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
     @ObservationIgnored private let isReachable: @MainActor (Host.ID) -> Bool
@@ -128,9 +129,11 @@ final class HerdrAppSharedStore {
     }
 
     func refresh() async {
-        if let reading {
-            await reading.value
-            return
+        // A read for a Host that stopped being home stores nothing, so the
+        // new home is read after it.
+        while let running = reading {
+            await running.task.value
+            if running.hostID == homeHostID { return }
         }
         guard let hostID = homeHostID, isReachable(hostID) else { return }
         let reading = Task {
@@ -149,7 +152,7 @@ final class HerdrAppSharedStore {
             result = Loaded(record)
             defaults?.set(try? JSONEncoder().encode(record), forKey: Self.recordKey)
         }
-        self.reading = reading
+        self.reading = (hostID: hostID, task: reading)
         await reading.value
     }
 

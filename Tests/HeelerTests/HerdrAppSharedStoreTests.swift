@@ -158,6 +158,26 @@ import Testing
         #expect(store.shared == HerdrAppShared(values: Self.pins))
     }
 
+    @Test func theNewHomeIsReadAfterTheOldHomesRead() async {
+        let box = Box(hosts: [Self.mac, Self.spark])
+        box.answer = .success(Self.pins)
+        box.holdsRead = true
+        let store = store(box)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        let first = Task { await store.refresh() }
+        while box.heldRead == nil { await Task.yield() }
+
+        store.overrideHostID = Self.spark.id
+        let second = Task { await store.refresh() }
+        for _ in 0..<10 { await Task.yield() }
+        box.holdsRead = false
+        box.heldRead?.resume()
+        await first.value
+        await second.value
+        #expect(box.reads == [Self.mac.id, Self.spark.id])
+        #expect(store.shared == HerdrAppShared(values: Self.pins))
+    }
+
     @Test func aNewStoreShowsTheLastResultUntilTheHomeChanges() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
