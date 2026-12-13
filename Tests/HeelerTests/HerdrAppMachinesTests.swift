@@ -98,6 +98,15 @@ import Testing
         #expect(overridden.host(for: "spark") == Self.other)
         #expect(overridden.machine(of: Self.dgx) == nil)
 
+        // The chosen machine replaces the Host's own core-id match instead of joining it.
+        let sparkAndLab: [HerdrAppMachines.Machine] = [
+            .init(name: "spark", coreID: "core-x"), .init(name: "lab", coreID: "core-y"),
+        ]
+        let moved = Self.machines(sparkAndLab, hosts: hosts, overrides: [Self.dgx: "core-y"])
+        #expect(moved.machine(of: Self.dgx) == "lab")
+        #expect(moved.host(for: "lab") == Self.dgx)
+        #expect(moved.host(for: "spark") == nil)
+
         let unlisted = Self.machines(hosts: hosts, overrides: [Self.other: "core-ghost"])
         #expect(unlisted.host(for: "spark") == Self.dgx)
         #expect(unlisted.machine(of: Self.other) == nil)
