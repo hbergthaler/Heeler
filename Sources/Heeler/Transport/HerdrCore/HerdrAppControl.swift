@@ -8,6 +8,8 @@ enum HerdrAppControl {
     /// Whether Rename and applying a typed name are offered at all. The owner's
     /// check on a desktop Mac passed over SSH (ADR 0032); turn this off if a
     /// desktop app release stops answering `herdr-app do` from an SSH session.
+    /// Off also stops Herdr App Home detection, which needs `herdr-app status`:
+    /// only a remembered detection or the Settings choice then picks the Home.
     static let isRenameOn = true
 
     /// What the app answered to `do`.
