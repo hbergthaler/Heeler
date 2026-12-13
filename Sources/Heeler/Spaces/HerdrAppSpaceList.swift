@@ -72,15 +72,17 @@ struct HerdrAppSpaceList: Equatable, Sendable {
             guard !rest.isEmpty else { return nil }
             let checkouts = Set(rest.filter { worktrees[$0.id] == nil }.map(\.name))
             let isNested = { (row: Row) in worktrees[row.id].map(checkouts.contains) == true }
-            var placed: Set<String> = []
+            var trees: [String: [Row]] = [:]
+            for var row in rest {
+                guard let checkout = worktrees[row.id] else { continue }
+                row.isNested = true
+                trees[checkout, default: []].append(row)
+            }
             var ordered: [Row] = []
             for row in rest where !isNested(row) {
                 ordered.append(row)
-                guard worktrees[row.id] == nil, placed.insert(row.name).inserted else { continue }
-                for var kid in rest where isNested(kid) && worktrees[kid.id] == row.name {
-                    kid.isNested = true
-                    ordered.append(kid)
-                }
+                // The first checkout of a name takes its worktrees; a later one finds none.
+                if worktrees[row.id] == nil { ordered += trees.removeValue(forKey: row.name) ?? [] }
             }
             return Group(machine: machine, rows: ordered)
         }
