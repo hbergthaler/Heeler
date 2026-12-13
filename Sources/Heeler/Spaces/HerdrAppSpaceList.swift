@@ -53,14 +53,14 @@ struct HerdrAppSpaceList: Equatable, Sendable {
             rowsByMachine.append((host.machine, rows))
         }
 
-        let all = rowsByMachine.flatMap(\.rows)
+        var unpinned = Dictionary(
+            rowsByMachine.flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let worktrees = shared.spaceWorktrees
         let hasRemote = machines.listsOtherMachines
-        var pinnedIDs: Set<String> = []
         var pinned: [Row] = []
-        for id in shared.spacePins.order where !pinnedIDs.contains(id) {
-            guard var row = all.first(where: { $0.id == id }) else { continue }
-            pinnedIDs.insert(id)
+        for id in shared.spacePins.order {
+            // A pin takes its row from the groups, so a repeated pin finds none.
+            guard var row = unpinned.removeValue(forKey: id) else { continue }
             let parts = [worktrees[id], row.machine ?? (hasRemote ? String(localized: "local") : nil)].compactMap { $0 }
             row.origin = parts.isEmpty ? nil : parts.joined(separator: " · ")
             pinned.append(row)
@@ -68,7 +68,7 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         self.pinned = pinned
 
         groups = rowsByMachine.compactMap { machine, rows in
-            let rest = rows.filter { !pinnedIDs.contains($0.id) }
+            let rest = rows.filter { unpinned[$0.id] != nil }
             guard !rest.isEmpty else { return nil }
             let checkouts = Set(rest.filter { worktrees[$0.id] == nil }.map(\.name))
             let isNested = { (row: Row) in worktrees[row.id].map(checkouts.contains) == true }
