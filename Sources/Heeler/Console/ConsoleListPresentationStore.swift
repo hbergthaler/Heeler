@@ -1191,13 +1191,13 @@ final class ConsoleListPresentationStore {
     /// The one space the Agents list shows; nil shows every space.
     private(set) var spaceFilter: ConsoleSpaceFilter?
 
-    /// Drops a Host filter that would hide the space.
+    /// Never changes the Host filter the Agents list shares with Terminals,
+    /// even one that leaves out the space's Host: the Agents list sets it
+    /// aside while the space is set (`agentHostFilter`), so clearing the
+    /// space returns the list to it.
     func setSpaceFilter(_ filter: ConsoleSpaceFilter) {
         guard spaceFilter != filter else { return }
         clearFrozenRanks()
-        if !hostFilter.isEmpty && !hostFilter.contains(filter.hostID) {
-            clearHostFilter()
-        }
         spaceFilter = filter
         defaults.set(try? JSONEncoder().encode(filter), forKey: Self.spaceFilterDefaultsKey)
     }
@@ -1211,8 +1211,8 @@ final class ConsoleListPresentationStore {
 
     /// The Host filter the Agents views apply: the shared `filteredHostIDs`,
     /// or no Host filter while a space filter is set, as the space's own Host
-    /// decides. A Host filter picked after the space so never empties its
-    /// list; Terminals keep honouring it.
+    /// decides. A Host filter picked before the space or after it so never
+    /// empties its list; Terminals keep honouring it.
     private func agentHostFilter(_ filteredHostIDs: Set<Host.ID>) -> Set<Host.ID> {
         spaceFilter == nil ? filteredHostIDs : []
     }

@@ -78,17 +78,20 @@ struct ConsoleListPresentationStoreTests {
         #expect(store.sections(hosts: [host, quiet], agents: agents).map(\.hostID) == [host.id, quiet.id])
     }
 
-    @Test func spaceFilterDropsAHostFilterThatHidesItAndFollowsPruning() throws {
+    @Test func spaceFilterLeavesTheHostFilterAsItIsAndFollowsPruning() throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
         let host = Host.fixture()
         let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let build = Host.fixture(name: "Build", address: "build.example")
         let space = ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler")
         let store = ConsoleListPresentationStore(defaults: defaults)
 
+        // The space never changes the Host filter it shares with Terminals,
+        // even one that leaves out the space's Host.
         store.setHostFilter([quiet.id])
         store.setSpaceFilter(space)
-        #expect(store.hostFilter.isEmpty)
+        #expect(store.hostFilter == [quiet.id])
         store.clearSpaceFilter()
         store.setHostFilter([host.id, quiet.id])
         store.setSpaceFilter(space)
@@ -99,6 +102,57 @@ struct ConsoleListPresentationStoreTests {
         store.pruneHostFilter(keeping: [quiet])
         #expect(store.spaceFilter == nil)
         #expect(ConsoleListPresentationStore(defaults: defaults).spaceFilter == nil)
+
+        // Each filter prunes on its own: the space goes with its Host, and a
+        // Host filter that leaves it out keeps the Host it lists.
+        store.setHostFilter([quiet.id])
+        store.setSpaceFilter(space)
+        store.pruneHostFilter(keeping: [host, quiet, build])
+        #expect(store.spaceFilter == space)
+        #expect(store.hostFilter == [quiet.id])
+        store.pruneHostFilter(keeping: [quiet, build])
+        #expect(store.spaceFilter == nil)
+        #expect(store.hostFilter == [quiet.id])
+        #expect(ConsoleListPresentationStore(defaults: defaults).hostFilter == [quiet.id])
+
+        // A space outlives a Host filter whose Host goes.
+        store.setSpaceFilter(space)
+        store.pruneHostFilter(keeping: [host, build])
+        #expect(store.spaceFilter == space)
+        #expect(store.hostFilter.isEmpty)
+    }
+
+    /// Show Agents on a space whose Host the shared Host filter leaves out
+    /// lists the space, and clearing its chip returns both lists to that
+    /// Host filter rather than to every Host.
+    @Test func aHostFilterPickedBeforeASpaceFilterOutlivesIt() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let hosts = [host, quiet]
+        let agents = [
+            consoleAgent(host: host, paneID: "p1", status: .working),
+            consoleAgent(host: host, paneID: "p2", status: .error, workspaceID: "w2"),
+            consoleAgent(host: quiet, paneID: "p1", status: .idle, workspaceID: "w2"),
+        ]
+        let store = ConsoleListPresentationStore(defaults: defaults)
+
+        store.setHostFilter([quiet.id])
+        store.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler"))
+        #expect(store.hostFilter == [quiet.id])
+        #expect(store.sections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[1].id])
+        #expect(store.workspaceSections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[1].id])
+
+        store.clearSpaceFilter()
+        #expect(store.hostFilter == [quiet.id])
+        #expect(ConsoleListPresentationStore(defaults: defaults).hostFilter == [quiet.id])
+        #expect(store.sections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[2].id])
+        #expect(store.workspaceSections(hosts: hosts, agents: agents, filteredHostIDs: store.hostFilter)
+            .flatMap { $0.agents.map(\.id) } == [agents[2].id])
     }
 
     @Test func aHostFilterPickedAfterASpaceFilterLeavesTheSpaceListed() throws {
@@ -1482,6 +1536,13 @@ struct ConsoleListPresentationStoreTests {
         let elsewhere = Host.fixture(name: "Elsewhere", address: "elsewhere.example")
         presentation.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w1", name: "repo-alpha"))
         presentation.setHostFilter([elsewhere.id])
+        #expect(counts() == [2, 2, 2])
+        presentation.clearSpaceFilter()
+        #expect(counts() == [0, 0, 0])
+
+        // So does one picked before it, which the space leaves in place.
+        presentation.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w1", name: "repo-alpha"))
+        #expect(presentation.hostFilter == [elsewhere.id])
         #expect(counts() == [2, 2, 2])
         presentation.clearSpaceFilter()
         #expect(counts() == [0, 0, 0])
