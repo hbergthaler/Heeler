@@ -21,6 +21,7 @@ struct ConsoleNoticesAndResets: ViewModifier {
     let hostFilter: Set<Host.ID>
     let settingsUnderHosts: Bool
     let usageUnderHosts: Bool
+    let showsSpacesTab: Bool
     @Binding var pendingSavedChatRemoval: ConsoleAgent?
     @Binding var hostIssuesLastFailures: [Host.ID: TransportError]
     @Binding var isShowingHostIssues: Bool
@@ -29,6 +30,7 @@ struct ConsoleNoticesAndResets: ViewModifier {
     let removeSavedChat: (ConsoleAgent) -> Void
     let leaveUsage: () -> Void
     let leaveGitHub: () -> Void
+    let leaveSpaces: () -> Void
     let moveSettings: (_ underHosts: Bool) -> Void
     let moveUsage: (_ underHosts: Bool) -> Void
 
@@ -48,8 +50,9 @@ struct ConsoleNoticesAndResets: ViewModifier {
                 remove: removeSavedChat))
             .modifier(ConsoleTabSwitchResets(
                 isUsageEnabled: console.isUsageEnabled, isGitHubEnabled: console.isGitHubEnabled,
-                settingsUnderHosts: settingsUnderHosts, usageUnderHosts: usageUnderHosts, leaveUsage: leaveUsage,
-                leaveGitHub: leaveGitHub, moveSettings: moveSettings, moveUsage: moveUsage))
+                showsSpacesTab: showsSpacesTab, settingsUnderHosts: settingsUnderHosts,
+                usageUnderHosts: usageUnderHosts, leaveUsage: leaveUsage, leaveGitHub: leaveGitHub,
+                leaveSpaces: leaveSpaces, moveSettings: moveSettings, moveUsage: moveUsage))
     }
 }
 
@@ -115,10 +118,12 @@ struct ConsoleHostIssuePresentationReset: ViewModifier {
 struct ConsoleTabSwitchResets: ViewModifier {
     let isUsageEnabled: Bool
     let isGitHubEnabled: Bool
+    let showsSpacesTab: Bool
     let settingsUnderHosts: Bool
     let usageUnderHosts: Bool
     let leaveUsage: () -> Void
     let leaveGitHub: () -> Void
+    let leaveSpaces: () -> Void
     let moveSettings: (_ underHosts: Bool) -> Void
     let moveUsage: (_ underHosts: Bool) -> Void
 
@@ -129,6 +134,9 @@ struct ConsoleTabSwitchResets: ViewModifier {
             }
             .onChange(of: isGitHubEnabled) { _, enabled in
                 if !enabled { leaveGitHub() }
+            }
+            .onChange(of: showsSpacesTab) { _, shows in
+                if !shows { leaveSpaces() }
             }
             .onChange(of: settingsUnderHosts) { _, underHosts in
                 moveSettings(underHosts)
@@ -229,6 +237,7 @@ extension ConsoleView {
                 hostFilter: hostFilter,
                 settingsUnderHosts: settingsUnderHosts,
                 usageUnderHosts: usageUnderHosts,
+                showsSpacesTab: showsSpacesTab,
                 pendingSavedChatRemoval: $pendingSavedChatRemoval,
                 hostIssuesLastFailures: $hostIssuesLastFailures,
                 isShowingHostIssues: $isShowingHostIssues,
@@ -237,6 +246,7 @@ extension ConsoleView {
                 removeSavedChat: removeSavedChat,
                 leaveUsage: leaveUsage,
                 leaveGitHub: leaveGitHub,
+                leaveSpaces: leaveSpaces,
                 moveSettings: moveSettings(underHosts:),
                 moveUsage: moveUsage(underHosts:)))
             .alert("Could Not Close", isPresented: tabCloseErrorPresented) {

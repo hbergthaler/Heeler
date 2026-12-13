@@ -94,6 +94,16 @@ extension ConsoleView {
             })
     }
 
+    /// Runs when the Spaces tab stops showing, as `leaveGitHub` does, so a
+    /// Home that returns neither reselects Spaces nor reopens the old space
+    /// in the sidebar or on the narrow stack.
+    func leaveSpaces() {
+        if isSpacesTabSelected { selectedTab.wrappedValue = shownListTab }
+        isShowingSpacesListMenu = false
+        spaceSelection = nil
+        spacePages = []
+    }
+
     private func refreshSpaces() async {
         await herdrAppShared?.refresh()
     }
