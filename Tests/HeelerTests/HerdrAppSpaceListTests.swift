@@ -24,7 +24,8 @@ import Testing
     }
 
     private static func agent(
-        host: Host.ID = home, space: String = "sp2a", status: AgentStatus, labels: [String: String]? = [:]
+        host: Host.ID = home, space: String = "sp2a", status: AgentStatus, labels: [String: String]? = [:],
+        checkout: RepositoryCheckout? = nil
     ) -> ConsoleAgent {
         let workspaceID = HerdrCoreOrganization.spaceWorkspaceID(space)
         var row = ConsoleAgent(
@@ -32,7 +33,7 @@ import Testing
             agent: Agent(
                 terminalID: "t1", kind: "pi", title: "", status: status, workspaceID: workspaceID,
                 tabID: "\(workspaceID):t1", paneID: "\(workspaceID):p\(UUID())", cwd: "/work", revision: 1),
-            workspaceLabel: "app", repositoryCheckout: nil, backend: .core)
+            workspaceLabel: "app", repositoryCheckout: checkout, backend: .core)
         row.purrnessState = labels.map(PurrnessState.init(labels:))
         return row
     }
@@ -117,6 +118,37 @@ import Testing
         #expect(worktree.pinned.map(\.id) == ["wt1"])
         #expect(worktree.pinned.first?.isNested == false)
         #expect(Self.ids(worktree.groups.first) == ["sp2a", "wt2"])
+    }
+
+    @Test func aWorktreeNestsUnderTheCheckoutOfItsRepository() throws {
+        // As on a core, a repository is known by its main checkout, in its worktrees too.
+        func checkout(of main: String, at path: String? = nil) -> RepositoryCheckout {
+            RepositoryCheckout(
+                repoKey: main, repoName: "app", repoRoot: main, checkoutPath: path ?? main,
+                isLinkedWorktree: path != nil)
+        }
+        let workspaces = [
+            Self.home: [
+                Self.space("sp2a", "app", order: 0), Self.space("sp2b", "app", order: 1),
+                Self.space("wt1", "feat", order: 2),
+            ]
+        ]
+        let mains = [
+            Self.agent(space: "sp2a", status: .idle, checkout: checkout(of: "/fork/app")),
+            Self.agent(space: "sp2b", status: .idle, checkout: checkout(of: "/team/app")),
+        ]
+        let worktree = Self.agent(space: "wt1", status: .idle, checkout: checkout(of: "/team/app", at: "/team/feat"))
+        let trees = #"{"space.worktrees":{"wt1":"app"}}"#
+
+        // The desktop records only the name both checkouts have; the Agents tell that wt1 is the second's.
+        let known = try Self.list(workspaces, agents: mains + [worktree], shared: trees)
+        #expect(Self.ids(known.groups.first) == ["sp2a", "sp2b", "wt1"])
+        #expect(known.groups.first?.rows.map(\.isNested) == [false, false, true])
+
+        // With no Agent to tell its repository, wt1 nests by the recorded name, under the first app.
+        let unknown = try Self.list(workspaces, agents: mains, shared: trees)
+        #expect(Self.ids(unknown.groups.first) == ["sp2a", "wt1", "sp2b"])
+        #expect(unknown.groups.first?.rows.map(\.isNested) == [false, true, false])
     }
 
     @Test func pinnedRowsSayWhereTheyComeFrom() throws {

@@ -13,6 +13,9 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         /// A pinned row's second line.
         var origin: String?
         let status: AgentStatus?
+        /// The repository of its Agents' checkout, the same for a main checkout and its worktrees; nil while no Agent
+        /// there tells one.
+        let repoKey: String?
     }
 
     struct Group: Equatable, Sendable {
@@ -40,7 +43,8 @@ struct HerdrAppSpaceList: Equatable, Sendable {
                 let own = agents.filter { $0.hostID == host && $0.agent.workspaceID == workspace.id }
                 return Row(
                     id: id, hostID: host, workspaceID: workspace.id, name: workspace.label,
-                    machine: machine, status: Self.status(of: own))
+                    machine: machine, status: Self.status(of: own),
+                    repoKey: own.lazy.compactMap(\.repositoryCheckout?.repoKey).first)
             }
             return Group(machine: machine, rows: rows)
         }
@@ -66,21 +70,48 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         self.groups = groups.compactMap { group in
             let rest = group.rows.filter { unpinned[$0.id] != nil }
             guard !rest.isEmpty else { return nil }
-            let checkouts = Set(rest.filter { worktrees[$0.id] == nil }.map(\.name))
-            let isNested = { (row: Row) in worktrees[row.id].map(checkouts.contains) == true }
+            let checkouts = Checkouts(rest, worktrees: worktrees)
             var trees: [String: [Row]] = [:]
             for var row in rest {
-                guard let checkout = worktrees[row.id] else { continue }
+                guard let checkout = checkouts.parent(of: row) else { continue }
                 row.isNested = true
                 trees[checkout, default: []].append(row)
             }
             var ordered: [Row] = []
-            for row in rest where !isNested(row) {
+            for row in rest where checkouts.parent(of: row) == nil {
                 ordered.append(row)
-                // The first checkout of a name takes its worktrees; a later one finds none.
-                if worktrees[row.id] == nil { ordered += trees.removeValue(forKey: row.name) ?? [] }
+                ordered += trees.removeValue(forKey: row.id) ?? []
             }
             return Group(machine: group.machine, rows: ordered)
+        }
+    }
+
+    /// The checkouts among one machine's unpinned rows, those the desktop records no checkout for. The first of a
+    /// name or a repository takes its worktrees; a later one finds none.
+    private struct Checkouts {
+        private let worktrees: [String: String]
+        private var byName: [String: String] = [:]
+        private var byRepository: [String: String] = [:]
+        /// Names with a checkout whose repository is known.
+        private var namesWithRepository: Set<String> = []
+
+        init(_ rows: [Row], worktrees: [String: String]) {
+            self.worktrees = worktrees
+            for row in rows where worktrees[row.id] == nil {
+                if byName[row.name] == nil { byName[row.name] = row.id }
+                guard let repository = row.repoKey else { continue }
+                namesWithRepository.insert(row.name)
+                if byRepository[repository] == nil { byRepository[repository] = row.id }
+            }
+        }
+
+        /// The id of the checkout a worktree nests under; nil for a checkout and for a worktree whose checkout is not
+        /// listed. The desktop records only that checkout's name: once the worktree and a checkout of the name tell
+        /// their repositories, the repository decides, so a same-named checkout of another one takes none.
+        func parent(of row: Row) -> String? {
+            guard let name = worktrees[row.id] else { return nil }
+            if let repository = row.repoKey, namesWithRepository.contains(name) { return byRepository[repository] }
+            return byName[name]
         }
     }
 
