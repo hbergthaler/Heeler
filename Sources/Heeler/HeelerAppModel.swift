@@ -469,6 +469,13 @@ final class HeelerAppModel {
             guard id != nil else { return }
             Task { await herdrAppShared.refresh() }
         }
+        // A home whose core is stopped is already in reach, and is read without
+        // the core's machine list, so it is read again once its core link is
+        // live. A connect that also brings it into reach shares the read above.
+        observe({ herdrAppShared.homeHostID.flatMap { console.hostStatuses[$0] } == .connected }) { isConnected in
+            guard isConnected else { return }
+            Task { await herdrAppShared.refresh() }
+        }
         observe({ console.hostCoreKernels }) { kernels in
             notificationPreferences.updateRexBannerHosts(hostStore.hosts, kernels: kernels)
         }

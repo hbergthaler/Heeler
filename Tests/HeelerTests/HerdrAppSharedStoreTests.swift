@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import Heeler
 
@@ -93,25 +94,11 @@ import Testing
     /// leaves the set of Hosts whose desktop app answered as it was, so the
     /// catalog change itself hands the home to a Host that already answered.
     @Test func removingTheRememberedHomeHandsItToAHostThatAlreadyAnswered() async throws {
-        // The app model keeps its home in the standard defaults and its last
-        // read in the Caches folder; what this test changes there is put back.
-        let standard = UserDefaults.standard
-        let keys = ["herdr-app.home.detected", "herdr-app.shared.v1"]
-        let saved = keys.map { standard.object(forKey: $0) }
-        let files = FileManager.default
-        let appRecordFile = HerdrAppSharedStore.defaultRecordFile
-        let setAside = files.temporaryDirectory.appending(
-            path: "herdr-app-shared-\(UUID().uuidString).json", directoryHint: .notDirectory)
-        let hadRecord = files.fileExists(atPath: appRecordFile.path)
-        if hadRecord { try files.moveItem(at: appRecordFile, to: setAside) }
-        defer {
-            for (key, value) in zip(keys, saved) { standard.set(value, forKey: key) }
-            try? files.removeItem(at: appRecordFile)
-            if hadRecord { try? files.moveItem(at: setAside, to: appRecordFile) }
-        }
+        let appState = try AppHerdrAppState.setAside()
+        defer { appState.restore() }
         // A launch before this one detected Mac, which is offline now.
         HerdrAppSharedStore(
-            defaults: standard, hosts: { [Self.mac] }, isReachable: { _ in false }, read: { _ in nil }
+            defaults: .standard, hosts: { [Self.mac] }, isReachable: { _ in false }, read: { _ in nil }
         ).desktopAppsAnswered(on: [Self.mac.id])
 
         let sparkCore = ScriptedCoreTransport(
@@ -151,6 +138,67 @@ import Testing
         try hostStore.remove(Self.mac.id)
 
         try await waitUntil("Spark to become home") { app.herdrAppShared.homeHostID == Self.spark.id }
+    }
+
+    /// Through the app model's own observers: a home whose core is stopped is
+    /// already in reach, so it is read then, without the core's machine list.
+    /// It stays in reach as its core starts, and is read again once the core's
+    /// link, which lists the machines, is live.
+    @Test func aHomeReadWhileItsCoreIsStoppedIsReadAgainOnceTheCoreStarts() async throws {
+        let appState = try AppHerdrAppState.setAside()
+        defer { appState.restore() }
+        // A launch before this one detected Spark.
+        HerdrAppSharedStore(
+            defaults: .standard, hosts: { [Self.spark] }, isReachable: { _ in false }, read: { _ in nil }
+        ).desktopAppsAnswered(on: [Self.spark.id])
+
+        let sharedFile = "/home/dev/.config/herdr-app/shared.json"
+        let pinsFile = try JSONEncoder().encode(Self.pins)
+        let files = InMemoryHostFiles(files: [sharedFile: pinsFile])
+        let snapshot: JSONValue = .object(["seq": .number(1), "channel": .number(1), "terminals": .array([])])
+        let sparkCore = ScriptedCoreTransport(subscribeResults: [snapshot], services: files)
+        let coreRuns = OSAllocatedUnfairLock(initialState: false)
+        // Spark's session finds no core running until `coreRuns`, while a
+        // connection dialed for one operation still reaches its files.
+        let console = ConsoleStore(
+            connectCore: { _ in ScriptedCoreTransport(subscribeResults: [snapshot], services: files) },
+            makeCoreSession: { _ in
+                HerdrCoreHostSession(
+                    connect: {
+                        guard coreRuns.withLock({ $0 }) else {
+                            throw TransportError.herdrCoreNotRunning(
+                                socketPath: "/run/core.sock", socketFilePresent: false)
+                        }
+                        return sparkCore
+                    },
+                    reconnectPolicy: ReconnectPolicy(
+                        initialDelay: .milliseconds(5), multiplier: 1, maxDelay: .milliseconds(5)),
+                    keepalive: nil)
+            })
+        defer { console.setHosts([]) }
+        let app = HeelerAppModel(
+            pushRegistration: PushRegistrationStore(
+                client: ScriptedPushRegistrationClient(), environment: .sandbox),
+            sceneDirectory: AgentSceneDirectory(), hostStore: HostStore(volatileHosts: [Self.spark]),
+            console: console)
+
+        app.start()
+        try await waitUntil("Spark to be read while its core is stopped") {
+            app.herdrAppShared.shared == HerdrAppShared(values: Self.pins)
+        }
+        #expect(console.canReachNotificationFiles(Self.spark.id))
+        #expect(console.hostStatuses[Self.spark.id] != .connected)
+
+        // The desktop app pins another launcher, then the core starts.
+        let morePins: [String: JSONValue] = ["launcher.pins": .array([.string("l//app"), .string("l//notes")])]
+        let morePinsFile = try JSONEncoder().encode(morePins)
+        await files.set(sharedFile, morePinsFile)
+        coreRuns.withLock { $0 = true }
+        try await waitUntil("Spark's core link to come up") { console.hostStatuses[Self.spark.id] == .connected }
+
+        try await waitUntil("Spark to be read again") {
+            app.herdrAppShared.shared == HerdrAppShared(values: morePins)
+        }
     }
 
     @Test func theOverrideWinsAndBothSurviveANewStore() throws {
@@ -568,5 +616,37 @@ import Testing
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(await condition(), comment)
+    }
+}
+
+/// The app's own Herdr App home and last read, which an app model built in a
+/// test uses as well: the home in the standard defaults, the last read in the
+/// Caches folder. Set aside before the test and put back after it.
+private struct AppHerdrAppState {
+    private static let keys = ["herdr-app.home.detected", "herdr-app.shared.v1"]
+    private let saved: [Any?]
+    /// Where the app's own last read waits meanwhile, nil when it had none.
+    private let record: URL?
+
+    static func setAside() throws -> AppHerdrAppState {
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let files = FileManager.default
+        let appRecordFile = HerdrAppSharedStore.defaultRecordFile
+        guard files.fileExists(atPath: appRecordFile.path) else {
+            return AppHerdrAppState(saved: saved, record: nil)
+        }
+        let record = files.temporaryDirectory.appending(
+            path: "herdr-app-shared-\(UUID().uuidString).json", directoryHint: .notDirectory)
+        try files.moveItem(at: appRecordFile, to: record)
+        return AppHerdrAppState(saved: saved, record: record)
+    }
+
+    /// Puts back what was there, and removes the last read the test left.
+    func restore() {
+        for (key, value) in zip(Self.keys, saved) { UserDefaults.standard.set(value, forKey: key) }
+        let files = FileManager.default
+        let appRecordFile = HerdrAppSharedStore.defaultRecordFile
+        try? files.removeItem(at: appRecordFile)
+        if let record { try? files.moveItem(at: record, to: appRecordFile) }
     }
 }
