@@ -187,6 +187,44 @@ struct ConsoleListPresentationStoreTests {
             .flatMap { $0.agents.map(\.id) } == [agents[2].id])
     }
 
+    /// An Agent opened from the space-filtered Agents list gets a switcher
+    /// that follows the list's rule: no Host narrowing while the space is
+    /// set, so a Host filter that leaves out the space's Host never offers
+    /// only that other Host's Agents. Terminals keep the shared one.
+    @Test func agentHostFilterSetsTheSharedHostFilterAsideWhileASpaceIsSet() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let host = Host.fixture()
+        let quiet = Host.fixture(name: "Quiet", address: "quiet.example")
+        let agents = [
+            consoleAgent(host: host, paneID: "p1", status: .working),
+            consoleAgent(host: host, paneID: "p2", status: .error, workspaceID: "w2"),
+            consoleAgent(host: quiet, paneID: "p1", status: .idle, workspaceID: "w2"),
+        ]
+        let pins = PinnedAgentsStore(defaults: defaults)
+        let store = ConsoleListPresentationStore(defaults: defaults)
+        func switcherIDs(onHosts hostFilter: Set<Host.ID>) -> [ConsoleAgent.ID] {
+            TerminalAgentSwitcherItem.items(
+                for: agents, onHosts: hostFilter, showing: agents[1].id, pins: pins,
+                layout: { _ in .heelerDefault }
+            ).map(\.id)
+        }
+
+        store.setHostFilter([quiet.id])
+        #expect(store.agentHostFilter == [quiet.id])
+
+        store.setSpaceFilter(ConsoleSpaceFilter(hostID: host.id, workspaceID: "w2", name: "Heeler"))
+        #expect(store.hostFilter == [quiet.id])
+        #expect(store.agentHostFilter.isEmpty)
+        #expect(switcherIDs(onHosts: store.agentHostFilter) == agents.map(\.id))
+        // The shared filter, which Terminals keep, offers only Quiet's Agents
+        // beside the one on screen.
+        #expect(switcherIDs(onHosts: store.hostFilter) == [agents[1].id, agents[2].id])
+
+        store.clearSpaceFilter()
+        #expect(store.agentHostFilter == [quiet.id])
+    }
+
     @Test func spaceFilteredSurfaceSaysTheSpaceIsEmpty() {
         #expect(ConsoleAgentsSurface(
             hostCount: 1, filteredHostName: nil, filteredAgentCount: 0, visibleIssueCount: 0,

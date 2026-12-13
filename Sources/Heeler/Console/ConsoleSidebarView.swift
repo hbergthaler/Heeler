@@ -315,7 +315,7 @@ extension ConsoleView {
                                 \.detailBarRow, horizontalSizeClass == .regular ? detailBar : nil)
                             .environment(\.detailSurfaceEdges, detailSurfaceEdges(for: tab))
                             .environment(\.revealDetailSidebar, sidebarReveal(for: tab))
-                            .environment(\.consoleHostFilter, hostFilter)
+                            .environment(\.consoleHostFilter, detailHostFilter(for: tab))
                             .environment(\.agentSwitcherScroll, agentSwitcherScroll)
                             .environment(
                                 \.showsDetailBackButton, !presentation.usesRegularColumns)
@@ -378,6 +378,14 @@ extension ConsoleView {
                 chromeScheme: tabBarChromeScheme, hidesBar: hidesTabBar, request: tabBarRequest)
         }
         .toolbarVisibility(hidesTabBar ? .hidden : .automatic, for: .tabBar)
+    }
+
+    /// The Host filter an open Agent's switcher applies: on the Agents tab
+    /// the one the Agents list applies (`agentHostFilter`), none while a
+    /// space filter is set, as the space's Host decides; on Terminals the
+    /// shared Host filter.
+    func detailHostFilter(for tab: ConsoleTab) -> Set<Host.ID> {
+        tab == .agents ? listPresentation.agentHostFilter : hostFilter
     }
 
     @ViewBuilder

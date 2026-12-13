@@ -1209,6 +1209,11 @@ final class ConsoleListPresentationStore {
         defaults.removeObject(forKey: Self.spaceFilterDefaultsKey)
     }
 
+    /// The shared `hostFilter` as the Agents views apply it
+    /// (`agentHostFilter(_:)`): what an Agent opened on the Agents tab
+    /// offers in its switcher, so the strip follows the list.
+    var agentHostFilter: Set<Host.ID> { agentHostFilter(hostFilter) }
+
     /// The Host filter the Agents views apply: the shared `filteredHostIDs`,
     /// or no Host filter while a space filter is set, as the space's own Host
     /// decides. A Host filter picked before the space or after it so never
