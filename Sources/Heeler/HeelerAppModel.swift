@@ -130,7 +130,7 @@ final class HeelerAppModel {
                 }))
         self.hostUpdates = hostUpdates
         herdrAppShared = HerdrAppSharedStore(
-            defaults: .standard,
+            defaults: .standard, recordFile: HerdrAppSharedStore.defaultRecordFile,
             hosts: { [weak hostStore] in hostStore?.hosts ?? [] },
             isReachable: { [weak console] in console?.canReachNotificationFiles($0) == true },
             read: { [weak console] id in

@@ -1,8 +1,10 @@
 import Foundation
+import OSLog
 import Observation
 
 /// The Herdr App Home, the herdr-core Host whose desktop app's `shared.json`
-/// Heeler mirrors, and the last read of it, kept on the device.
+/// Heeler mirrors, and the last read of it, kept on the device: the choices
+/// in preferences, the last read in a file of its own (`RecordFile`).
 @MainActor
 @Observable
 final class HerdrAppSharedStore {
@@ -27,9 +29,82 @@ final class HerdrAppSharedStore {
         }
     }
 
+    /// The last read as one JSON file. It is a display copy of Host content,
+    /// so it is kept like the GitHub lists (ADR 0065): in the Caches folder,
+    /// written with complete file protection and excluded from backup. It
+    /// cannot be read while the device is locked, so a launch then shows no
+    /// copy until the next read. Errors are logged by domain and code only.
+    private struct RecordFile {
+        private static let log = Logger(subsystem: "dev.bybee.heeler", category: "HerdrAppShared")
+
+        let url: URL
+
+        /// Nil without a file, or while it cannot be read. A record this build
+        /// cannot decode, as one saved before records named their user, goes.
+        func load() -> Record? {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                return nil
+            } catch {
+                Self.logFailure("read", error)
+                return nil
+            }
+            guard let record = try? JSONDecoder().decode(Record.self, from: data) else {
+                remove()
+                return nil
+            }
+            return record
+        }
+
+        func save(_ record: Record) {
+            do {
+                let data = try JSONEncoder().encode(record)
+                var directory = url.deletingLastPathComponent()
+                try FileManager.default.createDirectory(
+                    at: directory, withIntermediateDirectories: true,
+                    attributes: [.protectionKey: FileProtectionType.complete])
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try directory.setResourceValues(values)
+                try data.write(to: url, options: [.atomic, .completeFileProtection])
+                var file = url
+                try file.setResourceValues(values)
+            } catch {
+                Self.logFailure("write", error)
+                remove()
+            }
+        }
+
+        func remove() {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                return
+            } catch {
+                Self.logFailure("remove", error)
+            }
+        }
+
+        private static func logFailure(_ operation: String, _ error: any Error) {
+            let error = error as NSError
+            log.error(
+                "Herdr App copy \(operation, privacy: .public) failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)"
+            )
+        }
+    }
+
+    /// Where the app keeps the last read.
+    nonisolated static let defaultRecordFile: URL = URL.cachesDirectory
+        .appending(path: "HeelerHerdrAppCache", directoryHint: .isDirectory)
+        .appending(path: "shared-v1.json", directoryHint: .notDirectory)
+
     private static let overrideKey = "herdr-app.home.override"
     private static let detectedKey = "herdr-app.home.detected"
-    private static let recordKey = "herdr-app.shared.v1"
+    /// Where builds before `RecordFile` kept the last read: the preferences,
+    /// which the device backs up.
+    private static let formerRecordKey = "herdr-app.shared.v1"
     private static let machineOverridesKey = "herdr-app.machines.override"
 
     /// The Settings choice; nil is automatic.
@@ -55,6 +130,7 @@ final class HerdrAppSharedStore {
     /// The running read, and the Host and user it reads as.
     @ObservationIgnored private var reading: (hostID: Host.ID, username: String, task: Task<Void, Never>)?
     @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private let recordFile: RecordFile?
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
     @ObservationIgnored private let isReachable: @MainActor (Host.ID) -> Bool
     @ObservationIgnored private let read: @MainActor (Host.ID) async throws -> [String: JSONValue]?
@@ -62,8 +138,11 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private let coreID: @MainActor (Host.ID) -> String?
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
+    /// Nil `defaults` keeps the choices in memory only, and nil `recordFile`
+    /// the last read.
     init(
         defaults: UserDefaults? = nil,
+        recordFile: URL? = nil,
         hosts: @escaping @MainActor () -> [Host],
         isReachable: @escaping @MainActor (Host.ID) -> Bool,
         read: @escaping @MainActor (Host.ID) async throws -> [String: JSONValue]?,
@@ -71,19 +150,21 @@ final class HerdrAppSharedStore {
         coreID: @escaping @MainActor (Host.ID) -> String? = { _ in nil },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
+        let file = recordFile.map { RecordFile(url: $0) }
         self.defaults = defaults
+        self.recordFile = file
         self.hosts = hosts
         self.isReachable = isReachable
         self.read = read
         readMachines = machines
         self.coreID = coreID
         self.sleep = sleep
-        let saved = defaults?.data(forKey: Self.recordKey)
-        let record = saved.flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
-        // A record this build cannot decode, as one saved before records named
-        // their user, goes.
-        if saved != nil, record == nil { defaults?.removeObject(forKey: Self.recordKey) }
-        result = record.map(Loaded.init)
+        // A copy kept where builds before kept it leaves the preferences, and
+        // with them the backup; the next read fills the file.
+        if defaults?.object(forKey: Self.formerRecordKey) != nil {
+            defaults?.removeObject(forKey: Self.formerRecordKey)
+        }
+        result = file?.load().map(Loaded.init)
         detectedHostID = defaults?.string(forKey: Self.detectedKey).flatMap(UUID.init(uuidString:))
         overrideHostID = defaults?.string(forKey: Self.overrideKey).flatMap(UUID.init(uuidString:))
         let savedOverrides = defaults?.dictionary(forKey: Self.machineOverridesKey) as? [String: String] ?? [:]
@@ -172,7 +253,7 @@ final class HerdrAppSharedStore {
                 hostID: hostID, username: username, values: values, machines: machines ?? lastMachines)
             guard result?.record != record else { return }
             result = Loaded(record)
-            defaults?.set(try? JSONEncoder().encode(record), forKey: Self.recordKey)
+            recordFile?.save(record)
         }
         self.reading = (hostID: hostID, username: username, task: reading)
         await reading.value
@@ -202,7 +283,7 @@ final class HerdrAppSharedStore {
     private func dropForeignResult() {
         guard result != nil, homeResult == nil else { return }
         result = nil
-        defaults?.removeObject(forKey: Self.recordKey)
+        recordFile?.remove()
     }
 
     private func save(_ id: Host.ID?, as key: String) {

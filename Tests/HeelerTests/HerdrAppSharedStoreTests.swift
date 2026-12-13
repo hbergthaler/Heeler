@@ -32,14 +32,21 @@ import Testing
     private static let pins: [String: JSONValue] = ["launcher.pins": .array([.string("l//app")])]
 
     private let suiteName = "herdr-app-shared-\(UUID().uuidString)"
+    /// The test's own folder for the file the last read is kept in.
+    private let folder = FileManager.default.temporaryDirectory
+        .appending(path: "herdr-app-shared-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    private var recordFile: URL {
+        folder.appending(path: "shared.json", directoryHint: .notDirectory)
+    }
 
     private func defaults() throws -> UserDefaults {
         try #require(UserDefaults(suiteName: suiteName))
     }
 
-    private func store(_ box: Box, defaults: UserDefaults? = nil) -> HerdrAppSharedStore {
+    private func store(_ box: Box, defaults: UserDefaults? = nil, recordFile: URL? = nil) -> HerdrAppSharedStore {
         HerdrAppSharedStore(
-            defaults: defaults,
+            defaults: defaults, recordFile: recordFile,
             hosts: { box.hosts },
             isReachable: { box.reachable.contains($0) },
             read: { id in
@@ -80,13 +87,21 @@ import Testing
     /// leaves the set of Hosts whose desktop app answered as it was, so the
     /// catalog change itself hands the home to a Host that already answered.
     @Test func removingTheRememberedHomeHandsItToAHostThatAlreadyAnswered() async throws {
-        // The app model keeps its home in the standard defaults; what this
-        // test changes there is put back.
+        // The app model keeps its home in the standard defaults and its last
+        // read in the Caches folder; what this test changes there is put back.
         let standard = UserDefaults.standard
         let keys = ["herdr-app.home.detected", "herdr-app.shared.v1"]
         let saved = keys.map { standard.object(forKey: $0) }
+        let files = FileManager.default
+        let appRecordFile = HerdrAppSharedStore.defaultRecordFile
+        let setAside = files.temporaryDirectory.appending(
+            path: "herdr-app-shared-\(UUID().uuidString).json", directoryHint: .notDirectory)
+        let hadRecord = files.fileExists(atPath: appRecordFile.path)
+        if hadRecord { try files.moveItem(at: appRecordFile, to: setAside) }
         defer {
             for (key, value) in zip(keys, saved) { standard.set(value, forKey: key) }
+            try? files.removeItem(at: appRecordFile)
+            if hadRecord { try? files.moveItem(at: setAside, to: appRecordFile) }
         }
         // A launch before this one detected Mac, which is offline now.
         HerdrAppSharedStore(
@@ -237,20 +252,83 @@ import Testing
     @Test func aNewStoreShowsTheLastResultUntilTheHomeChanges() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let box = Box(hosts: [Self.mac, Self.spark])
         box.answer = .success(Self.pins)
-        let store = store(box, defaults: defaults)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
 
-        let reloaded = self.store(box, defaults: defaults)
+        let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
         #expect(reloaded.shared == HerdrAppShared(values: Self.pins))
 
         reloaded.overrideHostID = Self.spark.id
         #expect(reloaded.shared == nil)
+        #expect(!FileManager.default.fileExists(atPath: recordFile.path))
         reloaded.overrideHostID = nil
         #expect(reloaded.shared == nil)
-        #expect(self.store(box, defaults: defaults).shared == nil)
+        #expect(self.store(box, defaults: defaults, recordFile: recordFile).shared == nil)
+    }
+
+    /// The last read is a display copy of Host content, so it is a file with
+    /// complete protection, excluded from backup, never the backed-up
+    /// preferences, and a new store reads it from there (ADR 0065).
+    @Test func theLastReadIsAFileOutsideTheBackup() async throws {
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let box = Box(hosts: [Self.mac])
+        box.answer = .success(Self.pins)
+        box.machines = [Self.sparkMachine]
+        let store = store(box, defaults: defaults, recordFile: recordFile)
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+
+        #expect(defaults.object(forKey: "herdr-app.shared.v1") == nil)
+        let attributes = try FileManager.default.attributesOfItem(atPath: recordFile.path)
+        let protection = attributes[.protectionKey] as? FileProtectionType
+#if targetEnvironment(simulator)
+        // The simulator accepts the protection attribute but does not expose it
+        // through stat. A physical-device acceptance run verifies enforcement.
+        #expect(protection == nil || protection == .complete)
+#else
+        #expect(protection == .complete)
+#endif
+        let fileValues = try recordFile.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(fileValues.isExcludedFromBackup == true)
+        let folderValues = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(folderValues.isExcludedFromBackup == true)
+
+        let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
+        #expect(reloaded.shared == HerdrAppShared(values: Self.pins))
+        #expect(reloaded.machineList == [Self.sparkMachine])
+
+        try FileManager.default.removeItem(at: recordFile)
+        #expect(self.store(box, defaults: defaults, recordFile: recordFile).shared == nil)
+    }
+
+    /// Builds before kept the last read in the preferences, which the device
+    /// backs up: a new store takes it out of them and does not show it.
+    @Test func aCopyLeftInThePreferencesIsRemoved() throws {
+        struct PreferencesRecord: Encodable {
+            let hostID: Host.ID
+            let username: String
+            let values: [String: JSONValue]?
+        }
+        let defaults = try defaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let box = Box(hosts: [Self.mac])
+        self.store(box, defaults: defaults).desktopAppsAnswered(on: [Self.mac.id])
+        defaults.set(
+            try JSONEncoder().encode(
+                PreferencesRecord(hostID: Self.mac.id, username: Self.mac.username, values: Self.pins)),
+            forKey: "herdr-app.shared.v1")
+
+        let store = self.store(box, defaults: defaults, recordFile: recordFile)
+        #expect(store.homeHostID == Self.mac.id)
+        #expect(defaults.object(forKey: "herdr-app.shared.v1") == nil)
+        #expect(store.shared == nil)
     }
 
     /// Edit Host keeps the Host's id, so a home edited to sign in as another
@@ -259,10 +337,11 @@ import Testing
     @Test func aHomeEditedToAnotherUserNoLongerShowsTheLastResult() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let box = Box(hosts: [Self.mac])
         box.answer = .success(Self.pins)
         box.machines = [Self.sparkMachine]
-        let store = store(box, defaults: defaults)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
         #expect(store.shared == HerdrAppShared(values: Self.pins))
@@ -274,7 +353,7 @@ import Testing
         #expect(store.homeHostID == Self.mac.id)
         #expect(store.shared == nil)
         #expect(store.machineList.isEmpty)
-        #expect(self.store(box, defaults: defaults).shared == nil)
+        #expect(self.store(box, defaults: defaults, recordFile: recordFile).shared == nil)
     }
 
     /// The copy goes once the home signs in as another user, so a failed read
@@ -282,9 +361,10 @@ import Testing
     @Test func aFailedReadAsTheNewUserDropsTheLastResult() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let box = Box(hosts: [Self.mac])
         box.answer = .success(nil)
-        let store = store(box, defaults: defaults)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
         #expect(store.isFileMissing)
@@ -300,7 +380,8 @@ import Testing
         box.hosts = [Self.mac]
         #expect(store.shared == nil)
         #expect(!store.isFileMissing)
-        #expect(self.store(box, defaults: defaults).shared == nil)
+        #expect(!FileManager.default.fileExists(atPath: recordFile.path))
+        #expect(self.store(box, defaults: defaults, recordFile: recordFile).shared == nil)
     }
 
     /// A copy saved before copies named their user is no account's.
@@ -311,17 +392,17 @@ import Testing
         }
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let box = Box(hosts: [Self.mac])
         self.store(box, defaults: defaults).desktopAppsAnswered(on: [Self.mac.id])
-        defaults.set(
-            try JSONEncoder().encode(FormerRecord(hostID: Self.mac.id, values: Self.pins)),
-            forKey: "herdr-app.shared.v1")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(FormerRecord(hostID: Self.mac.id, values: Self.pins)).write(to: recordFile)
 
-        let store = self.store(box, defaults: defaults)
+        let store = self.store(box, defaults: defaults, recordFile: recordFile)
         #expect(store.homeHostID == Self.mac.id)
         #expect(store.shared == nil)
         #expect(!store.isFileMissing)
-        #expect(defaults.data(forKey: "herdr-app.shared.v1") == nil)
+        #expect(!FileManager.default.fileExists(atPath: recordFile.path))
     }
 
     @Test func refreshWhileShownReadsEvery30Seconds() async {
@@ -349,9 +430,10 @@ import Testing
     @Test func refreshKeepsTheHomesMachineList() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let box = Box(hosts: [Self.mac, Self.spark])
         box.machines = [Self.sparkMachine]
-        let store = store(box, defaults: defaults)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
         #expect(store.machineList == [Self.sparkMachine])
@@ -361,7 +443,7 @@ import Testing
         await store.refresh()
         #expect(store.machineList == [Self.sparkMachine])
 
-        let reloaded = self.store(box, defaults: defaults)
+        let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
         #expect(reloaded.machineList == [Self.sparkMachine])
 
         reloaded.overrideHostID = Self.spark.id
@@ -382,16 +464,17 @@ import Testing
     @Test func theMachineOverrideSurvivesANewStore() async throws {
         let defaults = try defaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let lab = Host(name: "Lab", address: "lab.local", username: "dev", serverKind: .herdrCore)
         let box = Box(hosts: [Self.mac, Self.spark, lab])
         box.machines = [Self.sparkMachine]
         box.coreIDs = [Self.spark.id: "core-spark"]
-        let store = store(box, defaults: defaults)
+        let store = store(box, defaults: defaults, recordFile: recordFile)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
         store.machineOverrides[lab.id] = "spark"
 
-        let reloaded = self.store(box, defaults: defaults)
+        let reloaded = self.store(box, defaults: defaults, recordFile: recordFile)
         #expect(reloaded.machineOverrides == [lab.id: "spark"])
         #expect(reloaded.machines.host(for: "spark") == lab.id)
         #expect(reloaded.automaticMachines.host(for: "spark") == Self.spark.id)
