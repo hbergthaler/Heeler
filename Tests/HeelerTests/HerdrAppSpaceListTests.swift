@@ -98,9 +98,10 @@ import Testing
     }
 
     @Test func aPinnedCheckoutNestsNothingAndAPinnedWorktreeIsNotNested() throws {
+        // wt1 shares its checkout's name but is no checkout; counting it as one would hide both worktrees.
         let workspaces = [
             Self.home: [
-                Self.space("sp2a", "dotfiles", order: 0), Self.space("wt1", "feat", order: 1),
+                Self.space("sp2a", "dotfiles", order: 0), Self.space("wt1", "dotfiles", order: 1),
                 Self.space("wt2", "fix", order: 2),
             ]
         ]
