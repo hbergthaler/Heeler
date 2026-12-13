@@ -369,9 +369,9 @@ is [DemoChatSample](../../Sources/Heeler/Demo/DemoChatSample.swift).
   line under the sidebar's bar stand in for the header.
   Settings' switch and each segment's filters:
   [GitHubSettings](../../Sources/Heeler/GitHub/GitHubSettings.swift), the switch
-  through `ConsoleStore.setGitHubEnabled(_:)`; with Usage also on, Settings
-  moves under the Hosts tab (`ConsoleView.settingsUnderHosts`,
-  `HostListPageLink`). Read
+  through `ConsoleStore.setGitHubEnabled(_:)`; once two of GitHub, Usage and
+  Spaces show, Settings moves under the Hosts tab
+  (`ConsoleView.settingsUnderHosts`, `HostListPageLink`). Read
   [ADR 0065](../adr/0065-the-github-tab-runs-gh-on-a-host-and-holds-no-token.md).
   No focused tests yet.
 - **GitHub Detail and Send to Agent:**
