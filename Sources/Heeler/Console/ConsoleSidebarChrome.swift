@@ -165,9 +165,19 @@ struct ConsoleListFilterChoices: View {
 
 /// The space filter's chip over the Agents list, which clears the filter.
 struct ConsoleSpaceFilterBar: ViewModifier {
-    let filter: ConsoleSpaceFilter?
+    /// The filtered space's name, as `shownName(of:in:)` reads it; nil shows no chip.
+    let name: String?
     let clear: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The name the chip shows for `filter`: the space's label in
+    /// `workspaces`, its Host's live list, matched by Workspace id, so a space
+    /// renamed on the desktop shows its new name. The name saved with the
+    /// filter stands in while that list has no such space, as before the
+    /// Host's first snapshot after launch.
+    static func shownName(of filter: ConsoleSpaceFilter, in workspaces: [ConsoleWorkspace]) -> String {
+        workspaces.first { $0.id == filter.workspaceID }?.label ?? filter.name
+    }
 
     func body(content: Content) -> some View {
         // Always applied, empty without a filter: a modifier added and
@@ -181,12 +191,12 @@ struct ConsoleSpaceFilterBar: ViewModifier {
 
     @ViewBuilder
     private var chip: some View {
-        if let filter {
+        if let name {
             Button {
                 withAnimation(reduceMotion ? nil : .snappy) { clear() }
             } label: {
                 HStack(spacing: 6) {
-                    Text(verbatim: filter.name)
+                    Text(verbatim: name)
                         .lineLimit(1)
                     Image(systemName: "xmark")
                 }

@@ -426,7 +426,7 @@ extension ConsoleView {
         case .agents:
             MainActorContent { content }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(ConsoleSpaceFilterBar(filter: listPresentation.spaceFilter) {
+                .modifier(ConsoleSpaceFilterBar(name: spaceFilterName) {
                     listPresentation.clearSpaceFilter()
                 })
                 .overlay(alignment: .bottomTrailing) {
@@ -468,6 +468,15 @@ extension ConsoleView {
         case .spaces, .github, .usage, .hosts, .settings:
             EmptyView()
         }
+    }
+
+    /// The space filter chip's name, read from the live list of the filter's
+    /// Host so a rename on the desktop reaches the chip; nil without a space
+    /// filter. Typed on its own to keep `sidebar(for:)` within the type
+    /// checker.
+    var spaceFilterName: String? {
+        guard let filter = listPresentation.spaceFilter else { return nil }
+        return ConsoleSpaceFilterBar.shownName(of: filter, in: console.workspaces(for: filter.hostID))
     }
 
     var filtersByHost: Bool { Self.hostFilterChoices(in: hosts).count > 1 }
