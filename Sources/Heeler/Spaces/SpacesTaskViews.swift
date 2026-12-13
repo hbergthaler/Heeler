@@ -187,6 +187,12 @@ struct TaskDetailView: View {
                         } icon: {
                             Image(systemName: subtask.done ? "checkmark.square" : "square")
                         }
+                        // The box and strikethrough are only seen. The words
+                        // and comments are the Markdown checklist's, so each
+                        // key keeps one comment in the catalog.
+                        .accessibilityValue(subtask.done
+                            ? Text("Checked", comment: "VoiceOver: a task in a message's or description's checklist that is done.")
+                            : Text("Unchecked", comment: "VoiceOver: a task in a message's or description's checklist that is not done."))
                     }
                     let count = task.subtasks.filter(\.done).count
                     if !showsDone, count > 0 {
