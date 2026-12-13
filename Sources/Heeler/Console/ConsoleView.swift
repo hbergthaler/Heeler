@@ -463,9 +463,13 @@ struct ConsoleView: View {
         }
     }
 
+    /// Moving under Hosts waits while the Hosts sheet is open: the sheet's
+    /// list is keyed by `hostsTabRequest`, and a fresh one would rebuild it,
+    /// dropping a Server's page and an unsaved Edit Host form. The sheet's
+    /// dismiss handler runs the move then.
     func moveUsage(underHosts: Bool) {
         if underHosts {
-            guard isUsageTabSelected else { return }
+            guard isUsageTabSelected, !isShowingHostsSheet else { return }
             hostsTabRequest = ConsoleHostsTabRequest(showsUsage: true, origin: nil)
             isUsageTabSelected = false
             isHostsTabSelected = true

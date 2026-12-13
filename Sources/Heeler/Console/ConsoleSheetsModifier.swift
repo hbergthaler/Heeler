@@ -281,7 +281,11 @@ extension ConsoleView {
             .sheet(isPresented: $isShowingHostIssues) {
                 ConsoleSheetContent(sheetPresentation) { hostIssuesSheet(presentation: $0) }
             }
-            .sheet(isPresented: $isShowingHostsSheet, onDismiss: { hostsTabRequest = nil }) {
+            .sheet(isPresented: $isShowingHostsSheet, onDismiss: {
+                hostsTabRequest = nil
+                // `moveUsage` waits while the sheet is open; move for the current width.
+                moveUsage(underHosts: usageUnderHosts)
+            }) {
                 ConsoleSheetContent(sheetPresentation) { presentation in
                     hostList(onDone: { isShowingHostsSheet = false })
                         .modifier(ConsoleSheetPresentationModifier(presentation: presentation))
