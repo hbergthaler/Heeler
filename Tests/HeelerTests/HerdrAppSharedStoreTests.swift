@@ -535,14 +535,18 @@ import os
         #expect(reloaded.machineList.isEmpty)
     }
 
+    /// A Host gets the machine its core is, whatever the Host is called: DGX's
+    /// core is the one the home lists as `spark`, and no machine is named DGX,
+    /// so only the core id the store hands on can match them.
     @Test func machinesMatchHostsThroughTheirCores() async {
-        let box = Box(hosts: [Self.mac, Self.spark])
+        let dgx = Host(name: "DGX", address: "dgx.local", username: "dev", serverKind: .herdrCore)
+        let box = Box(hosts: [Self.mac, dgx])
         box.machines = [Self.sparkMachine]
-        box.coreIDs = [Self.spark.id: "core-spark"]
+        box.coreIDs = [dgx.id: Self.sparkMachine.coreID]
         let store = store(box)
         store.desktopAppsAnswered(on: [Self.mac.id])
         await store.refresh()
-        #expect(store.machines.host(for: "spark") == Self.spark.id)
+        #expect(store.machines.host(for: "spark") == dgx.id)
         #expect(store.machines.host(for: nil) == Self.mac.id)
     }
 
