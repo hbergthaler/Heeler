@@ -9,21 +9,16 @@ struct SpacesListView: View {
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     var body: some View {
-        Group {
-            if let selection {
-                List(selection: selection) { sections }
-            } else {
-                List { sections }
+        // A nil selection, the narrow stack's, makes a list without selection.
+        List(selection: selection) { sections }
+            .refreshable { await refresh() }
+            .overlay {
+                if !model.hasTasks, model.pinned.isEmpty, model.groups.isEmpty {
+                    ContentUnavailableView(
+                        "No Spaces", systemImage: ConsoleTab.spacesSymbol,
+                        description: Text("The Herdr desktop app's spaces show here while their Hosts are connected."))
+                }
             }
-        }
-        .refreshable { await refresh() }
-        .overlay {
-            if !model.hasTasks, model.pinned.isEmpty, model.groups.isEmpty {
-                ContentUnavailableView(
-                    "No Spaces", systemImage: ConsoleTab.spacesSymbol,
-                    description: Text("The Herdr desktop app's spaces show here while their Hosts are connected."))
-            }
-        }
     }
 
     @ViewBuilder
