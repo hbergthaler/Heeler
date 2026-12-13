@@ -138,7 +138,9 @@ struct SpacesTabModel: Equatable, Sendable {
                 }
             var label = link.pane?.label ?? ""
             if space != nil, pane == nil, !label.isEmpty {
-                label = String(localized: "\(label) (gone)")
+                label = String(
+                    localized: "\(label) (gone)",
+                    comment: "A task link's pane in the Spaces tab that is no longer in the link's space. %@ is the pane's name as the link recorded it.")
             }
             let state: LinkState =
                 if space != nil {

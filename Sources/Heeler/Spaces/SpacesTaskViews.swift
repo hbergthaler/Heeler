@@ -45,7 +45,7 @@ struct SpacesTaskRows: View {
                     }
                     .font(.caption)
                 } else if task.links.isEmpty {
-                    Text("no space")
+                    Text("no space", comment: "Under a task's title in the Spaces tab's All Tasks list: the task links to no space.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -69,8 +69,12 @@ private struct SpacesLinkStateWord: View {
     var body: some View {
         switch state {
         case .open: EmptyView()
-        case .closed: Text("closed").font(.caption).foregroundStyle(.secondary)
-        case .unavailable: Text("unavailable").font(.caption).foregroundStyle(.secondary)
+        case .closed:
+            Text("closed", comment: "Task link state in the Spaces tab: the space it links to is closed, though its machine is connected.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .unavailable:
+            Text("unavailable", comment: "Task link state in the Spaces tab: the space it links to is on a machine Heeler is not connected to.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

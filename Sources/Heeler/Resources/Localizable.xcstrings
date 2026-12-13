@@ -6192,7 +6192,7 @@
       "shouldTranslate" : false
     },
     "%@ (gone)" : {
-
+      "comment" : "A task link's pane in the Spaces tab that is no longer in the link's space. %@ is the pane's name as the link recorded it."
     },
     "1 Agent" : {
       "localizations" : {
@@ -84284,7 +84284,7 @@
       }
     },
     "unavailable" : {
-
+      "comment" : "Task link state in the Spaces tab: the space it links to is on a machine Heeler is not connected to."
     },
     "Unavailable" : {
       "localizations" : {
@@ -89680,10 +89680,10 @@
       }
     },
     "closed" : {
-
+      "comment" : "Task link state in the Spaces tab: the space it links to is closed, though its machine is connected."
     },
     "no space" : {
-
+      "comment" : "Under a task's title in the Spaces tab's All Tasks list: the task links to no space."
     }
   },
   "version" : "1.1"
