@@ -42,7 +42,7 @@ struct SpacesTabModel: Equatable, Sendable {
     struct Tab: Identifiable, Equatable, Sendable {
         let id: String
         let title: String
-        let panes: [Pane]
+        var panes: [Pane]
     }
 
     struct Space: Identifiable, Equatable, Sendable {
@@ -92,8 +92,8 @@ struct SpacesTabModel: Equatable, Sendable {
             var tabs: [Tab] = []
             for terminal in own {
                 let pane = Pane(terminal: terminal, agent: terminal.agentID.flatMap { agentsByID[$0] })
-                if let index = tabs.firstIndex(where: { $0.id == terminal.tabID }) {
-                    tabs[index] = Tab(id: terminal.tabID, title: tabs[index].title, panes: tabs[index].panes + [pane])
+                if tabs.last?.id == terminal.tabID {
+                    tabs[tabs.count - 1].panes.append(pane)
                 } else {
                     tabs.append(Tab(id: terminal.tabID, title: terminal.displayTabTitle, panes: [pane]))
                 }
