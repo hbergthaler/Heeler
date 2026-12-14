@@ -1,0 +1,221 @@
+{
+  "description": "The Herdr desktop app's nvim task file (purrterm-tasks mod): serialize writes tasks as the desktop does, parse reads blocks as its parseDrafts does, and edit matches blocks to tasks by position as task.upsert does. HerdrAppTaskMarkdownTests and integrations/herdr-app/heeler-bridge/ops.test.js read these cases.",
+  "serialize": [
+    {
+      "name": "title only",
+      "tasks": [{ "title": "Title", "note": "", "subtasks": [] }],
+      "markdown": "# Title\n"
+    },
+    {
+      "name": "title, description, open and done subtasks",
+      "tasks": [
+        {
+          "title": "Bridge",
+          "note": "The mod",
+          "subtasks": [{ "text": "a", "done": false }, { "text": "b", "done": true }, { "text": "c", "done": false }]
+        }
+      ],
+      "markdown": "# Bridge\n\nThe mod\n\n- [ ] a\n- [ ] c\n"
+    },
+    {
+      "name": "description headings are demoted",
+      "tasks": [
+        {
+          "title": "Notes",
+          "note": "Intro\n# heading\n  # indented\n#\ttab\n## already\n#nospace",
+          "subtasks": [{ "text": "s", "done": false }]
+        }
+      ],
+      "markdown": "# Notes\n\nIntro\n## heading\n  ## indented\n##\ttab\n## already\n#nospace\n\n- [ ] s\n"
+    },
+    {
+      "name": "description without subtasks",
+      "tasks": [{ "title": "Plain", "note": "Just text", "subtasks": [] }],
+      "markdown": "# Plain\n\nJust text\n"
+    },
+    {
+      "name": "two tasks",
+      "tasks": [
+        { "title": "A", "note": "", "subtasks": [] },
+        { "title": "B", "note": "x", "subtasks": [{ "text": "s", "done": false }] }
+      ],
+      "markdown": "# A\n\n# B\n\nx\n\n- [ ] s\n"
+    }
+  ],
+  "parse": [
+    {
+      "name": "checkboxes",
+      "markdown": "# T\n\nNote\n\n- [ ] a\n- [x] b\n- [X] c\n",
+      "blocks": [
+        {
+          "title": "T",
+          "note": "Note",
+          "subtasks": [{ "text": "a", "done": false }, { "text": "b", "done": true }, { "text": "c", "done": true }],
+          "ignored": []
+        }
+      ]
+    },
+    {
+      "name": "text before the first title belongs to the first block",
+      "markdown": "intro\n\n# T\nbody\n",
+      "blocks": [{ "title": "T", "note": "intro\n\nbody", "subtasks": [], "ignored": [] }]
+    },
+    {
+      "name": "blocks split at title lines only",
+      "markdown": "# A\n## x\n#x\n# B\nb\n# C\n",
+      "blocks": [
+        { "title": "A", "note": "## x\n#x", "subtasks": [], "ignored": [] },
+        { "title": "B", "note": "b", "subtasks": [], "ignored": [] },
+        { "title": "C", "note": "", "subtasks": [], "ignored": [] }
+      ]
+    },
+    {
+      "name": "items, dropped lines and an empty checkbox",
+      "markdown": "# T\n- before\n- [ ] a\n- b\n* c\n+ d\nstray\n\n- [ ]\n  other  \n",
+      "blocks": [
+        {
+          "title": "T",
+          "note": "- before",
+          "subtasks": [
+            { "text": "a", "done": false },
+            { "text": "b", "done": false },
+            { "text": "c", "done": false },
+            { "text": "d", "done": false }
+          ],
+          "ignored": ["stray", "other"]
+        }
+      ]
+    },
+    {
+      "name": "section lines are skipped",
+      "markdown": "# T\n## Description\nNote\n## subtasks:\n- [ ] a\n",
+      "blocks": [{ "title": "T", "note": "Note", "subtasks": [{ "text": "a", "done": false }], "ignored": [] }]
+    },
+    {
+      "name": "without a title the first line is one",
+      "markdown": "## Foo\nbar\n- [ ] a\n",
+      "blocks": [{ "title": "Foo", "note": "bar", "subtasks": [{ "text": "a", "done": false }], "ignored": [] }]
+    },
+    {
+      "name": "empty file",
+      "markdown": "",
+      "blocks": [null]
+    },
+    {
+      "name": "checkboxes only",
+      "markdown": "- [ ] a\n- [x] b\n",
+      "blocks": [null]
+    },
+    {
+      "name": "CRLF line ends",
+      "markdown": "# A\r\n\r\nnote\r\n- [ ] s\r\n# B\r\n",
+      "blocks": [
+        { "title": "A", "note": "note", "subtasks": [{ "text": "s", "done": false }], "ignored": [] },
+        { "title": "B", "note": "", "subtasks": [], "ignored": [] }
+      ]
+    },
+    {
+      "name": "title whitespace collapses",
+      "markdown": "#   A    b  \n",
+      "blocks": [{ "title": "A b", "note": "", "subtasks": [], "ignored": [] }]
+    }
+  ],
+  "edit": [
+    {
+      "name": "done subtasks keep their place",
+      "tasks": [
+        {
+          "id": "t1",
+          "title": "T",
+          "note": "",
+          "subtasks": [{ "text": "a", "done": false }, { "text": "b", "done": true }, { "text": "c", "done": false }]
+        }
+      ],
+      "markdown": "# T\n\n- [ ] a2\n- [ ] c\n- [ ] new\n",
+      "changed": {
+        "t1": {
+          "title": "T",
+          "note": "",
+          "subtasks": [
+            { "text": "a2", "done": false },
+            { "text": "b", "done": true },
+            { "text": "c", "done": false },
+            { "text": "new", "done": false }
+          ]
+        }
+      },
+      "added": [],
+      "ignored": []
+    },
+    {
+      "name": "an open subtask without an item is gone",
+      "tasks": [
+        {
+          "id": "t1",
+          "title": "T",
+          "note": "",
+          "subtasks": [{ "text": "a", "done": false }, { "text": "b", "done": true }, { "text": "c", "done": false }]
+        }
+      ],
+      "markdown": "# T\n\n- [ ] a\n",
+      "changed": {
+        "t1": { "title": "T", "note": "", "subtasks": [{ "text": "a", "done": false }, { "text": "b", "done": true }] }
+      },
+      "added": [],
+      "ignored": []
+    },
+    {
+      "name": "a typed checked box ticks a subtask",
+      "tasks": [{ "id": "t1", "title": "T", "note": "", "subtasks": [{ "text": "a", "done": false }] }],
+      "markdown": "# T\n\n- [x] a\n",
+      "changed": { "t1": { "title": "T", "note": "", "subtasks": [{ "text": "a", "done": true }] } },
+      "added": [],
+      "ignored": []
+    },
+    {
+      "name": "an equal block changes nothing, surrounding whitespace aside",
+      "tasks": [
+        {
+          "id": "t1",
+          "title": " T ",
+          "note": " n ",
+          "subtasks": [{ "text": " a ", "done": false }, { "text": "b", "done": true }]
+        }
+      ],
+      "markdown": "# T\n\nn\n\n- [ ] a\n",
+      "changed": {},
+      "added": [],
+      "ignored": []
+    },
+    {
+      "name": "a missing block keeps its task",
+      "tasks": [
+        { "id": "t1", "title": "A", "note": "", "subtasks": [] },
+        { "id": "t2", "title": "B", "note": "", "subtasks": [] }
+      ],
+      "markdown": "# A2\n",
+      "changed": { "t1": { "title": "A2", "note": "", "subtasks": [] } },
+      "added": [],
+      "ignored": []
+    },
+    {
+      "name": "extra blocks are new tasks",
+      "tasks": [{ "id": "t1", "title": "A", "note": "", "subtasks": [] }],
+      "markdown": "# A\n\n# New\n\nnote\n\n- [ ] s\n# Second\n",
+      "changed": {},
+      "added": [
+        { "title": "New", "note": "note", "subtasks": [{ "text": "s", "done": false }] },
+        { "title": "Second", "note": "", "subtasks": [] }
+      ],
+      "ignored": []
+    },
+    {
+      "name": "dropped lines are reported",
+      "tasks": [{ "id": "t1", "title": "A", "note": "", "subtasks": [] }],
+      "markdown": "# A\n\n- [ ] s\nstray\n# B\n- [ ] x\nalso\n",
+      "changed": { "t1": { "title": "A", "note": "", "subtasks": [{ "text": "s", "done": false }] } },
+      "added": [{ "title": "B", "note": "", "subtasks": [{ "text": "x", "done": false }] }],
+      "ignored": ["stray", "also"]
+    }
+  ]
+}

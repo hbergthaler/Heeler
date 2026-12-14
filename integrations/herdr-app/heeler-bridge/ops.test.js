@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { handle, inbox, revision } from "./ops.js";
+import { readFileSync } from "node:fs";
+import { draftText, handle, inbox, parseDrafts, revision } from "./ops.js";
+
+const MARKDOWN = JSON.parse(readFileSync(new URL("../../../plugin/test-vectors/herdr-app-task-markdown-v1.json", import.meta.url), "utf8"));
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -110,6 +113,33 @@ test("task.upsert", () => {
   assert.deepEqual(v, TASKS);
 
   assert.equal(refused("task.upsert", { ids: [], markdown: "\n- [ ] only a box\n" }), "The task has no title");
+});
+
+test("task markdown vectors: serialize", () => {
+  assert.ok(MARKDOWN.serialize.length);
+  for (const c of MARKDOWN.serialize) assert.equal(c.tasks.map(draftText).join("\n"), c.markdown, c.name);
+});
+
+test("task markdown vectors: parse", () => {
+  assert.ok(MARKDOWN.parse.length);
+  for (const c of MARKDOWN.parse) assert.deepEqual(parseDrafts(c.markdown), c.blocks, c.name);
+});
+
+test("task markdown vectors: edit through task.upsert", () => {
+  assert.ok(MARKDOWN.edit.length);
+  const fields = ({ title, note, subtasks }) => ({ title, note, subtasks });
+  for (const c of MARKDOWN.edit) {
+    const ids = c.tasks.map((x) => x.id);
+    const r = send("task.upsert", { ids, markdown: c.markdown, space: null }, { "tasks.v1": { tasks: c.tasks } });
+    assert.equal(r.reply.ok, true, `${c.name}: ${r.reply.error}`);
+    for (const input of c.tasks) {
+      assert.deepEqual(fields(task(r.value, input.id)), c.changed[input.id] ?? fields(input), c.name);
+    }
+    const added = c.added.map((_x, i) => LIVE.newId(i));
+    assert.deepEqual(r.value.tasks.filter((x) => !ids.includes(x.id)).map((x) => x.id), added, c.name);
+    assert.deepEqual(added.map((id) => fields(task(r.value, id))), c.added, c.name);
+    assert.deepEqual(parseDrafts(c.markdown).flatMap((b) => b?.ignored ?? []), c.ignored, c.name);
+  }
 });
 
 test("task.tick", () => {

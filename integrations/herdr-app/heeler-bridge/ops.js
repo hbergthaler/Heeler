@@ -45,6 +45,12 @@ function sectionOf(task) {
 }
 const linkOf = (s) => ({ space: s.id, machine: s.machine ?? null, folder: s.folder, name: s.name, named: Boolean(s.named) });
 const subtasksOf = (task) => (Array.isArray(task?.subtasks) ? task.subtasks : []);
+// The mod does not call draftText; ops.test.js checks the shared task markdown vectors with it.
+const demote = (note) => note.replace(/^([ \t]*)#(?=[ \t])/gm, "$1##");
+export const draftText = (task) => {
+  const subs = subtasksOf(task).filter((x) => !x.done).map((x) => `- [ ] ${x.text}`);
+  return [`# ${task.title}`, "", ...(task.note ? [demote(task.note), ""] : []), ...subs].join("\n").trimEnd() + "\n";
+};
 const SECTION = /^\s*##\s+(description|subtasks)\s*:?\s*$/i;
 const TITLE = /^\s*#\s+(.*\S)\s*$/;
 const BOX = /^\s*[-*+]\s+\[([ xX])\]\s?(.*)$/;

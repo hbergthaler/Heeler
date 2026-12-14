@@ -78,3 +78,7 @@ The mod lives in the dotfiles repository, whose `herdr-app/` is the live
 ```sh
 node --test integrations/herdr-app/heeler-bridge/ops.test.js
 ```
+
+The task file's cases are the shared
+`plugin/test-vectors/herdr-app-task-markdown-v1.json`, which
+`HerdrAppTaskMarkdownTests` reads too; `draftText` in `ops.js` exists for them.
