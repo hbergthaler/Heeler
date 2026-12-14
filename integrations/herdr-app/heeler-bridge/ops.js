@@ -220,6 +220,14 @@ const OPS = {
     else delete all[args.id];
     return all;
   }],
+  "launcher.icon": ["launcher.icons", (value, args) => {
+    if (typeof args.key !== "string") throw new Error("The key is not a string");
+    const all = objectOf(value);
+    const set = icon(args.icon);
+    if (set) all[args.key] = set;
+    else delete all[args.key];
+    return all;
+  }],
   "launcher.pin": ["launcher.pins", (value, { key }) => {
     const pins = launchPins(value);
     return pins.includes(key) ? pins : [...pins, key];

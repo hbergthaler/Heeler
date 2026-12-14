@@ -43,6 +43,7 @@ request first, then the reply.
 | `space.unpin` | `space.pins` | `{ id }` |
 | `space.reorder` | `space.pins` | `{ id, onto }` |
 | `space.icon` | `space.icons` | `{ id, icon }` |
+| `launcher.icon` | `launcher.icons` | `{ key, icon }` |
 | `launcher.pin` | `launcher.pins` | `{ key }` |
 | `launcher.unpin` | `launcher.pins` | `{ key }` |
 | `pane.hide` | `panes.hidden` | `{ terminal, space, tab, name, title, program, app, cwd }` |
@@ -52,6 +53,9 @@ request first, then the reply.
 `task.upsert`'s markdown is the desktop's nvim task file: a `# Title` block per
 task in `ids`, then any new tasks. It holds only open subtasks; the done ones
 keep their places, as on the desktop.
+
+`launcher.icon` sets a project folder's icon (key `f/…`); a layout's icon is
+written into its layout file.
 
 The pane order goes to `agents.order.v2`, the key the desktop reads now.
 Heeler still mirrors the former `agents.order`, so it does not send

@@ -247,7 +247,7 @@ extension HerdrAppSharedStore.SubmitOutcome {
         case .applied, .queued:
             nil
         case .conflict:
-            String(localized: "The Herdr desktop app did not apply this change, because its tasks changed first. Try again.")
+            String(localized: "The Herdr desktop app did not apply this change, because its tasks, pins or tiles changed first. Try again.")
         case .failed:
             String(localized: "The change could not be sent to the Herdr desktop app. Try again.")
         }

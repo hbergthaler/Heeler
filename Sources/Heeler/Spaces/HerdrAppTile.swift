@@ -75,10 +75,11 @@ struct HerdrAppTile: Equatable, Sendable {
         return leadingEmoji(of: trimmed) ?? String(trimmed.unicodeScalars.prefix(2))
     }
 
-    static func space(id: String, name: String, isNamed: Bool, machine: String?, in shared: HerdrAppShared)
-        -> HerdrAppTile
-    {
-        let own = shared.spaceIcons[id]
+    /// `withOwnIcon: false` leaves out the space's own icon: the automatic tile.
+    static func space(
+        id: String, name: String, isNamed: Bool, machine: String?, in shared: HerdrAppShared, withOwnIcon: Bool = true
+    ) -> HerdrAppTile {
+        let own = withOwnIcon ? shared.spaceIcons[id] : nil
         let entry = isNamed
             ? shared.launchers.filter { $0.machine == machine }.flatMap(\.entries)
                 .last { $0.label == name && $0.icon != nil }?.icon
@@ -89,10 +90,34 @@ struct HerdrAppTile: Equatable, Sendable {
             text: text(own?.text) ?? text(entry?.text) ?? avatar(of: name), fill: .color(fill))
     }
 
-    /// `firstSpace` is the tile of the open space the task's first link points at.
-    static func task(_ task: HerdrAppShared.Task, firstSpace: HerdrAppTile?) -> HerdrAppTile {
-        let fill = color(task.icon?.color).map(Fill.color) ?? firstSpace?.fill ?? .dim
-        return HerdrAppTile(text: text(task.icon?.text) ?? avatar(of: task.title), fill: fill)
+    /// `firstSpace` is the tile of the open space the task's first link points at; `withOwnIcon: false` leaves out
+    /// the task's icon.
+    static func task(_ task: HerdrAppShared.Task, firstSpace: HerdrAppTile?, withOwnIcon: Bool = true) -> HerdrAppTile {
+        let own = withOwnIcon ? task.icon : nil
+        let fill = color(own?.color).map(Fill.color) ?? firstSpace?.fill ?? .dim
+        return HerdrAppTile(text: text(own?.text) ?? avatar(of: task.title), fill: fill)
+    }
+
+    /// The tile editor's stored names, in swatch order: the own colours, then Catppuccin's.
+    static let swatches: [String] =
+        ["teal", "orange", "blue", "purple", "green", "pink", "red", "yellow", "cyan", "indigo", "gray", "brown", "lime", "navy"]
+        + [
+            "rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach", "yellow", "green", "teal", "sky",
+            "sapphire", "blue", "lavender",
+        ].map { "ctp-\($0)" }
+
+    /// The tile editor's icon to save, as the desktop's `save()`: an emoji takes no colour; nil when nothing is left.
+    static func icon(typed: String, color: String?, over automatic: HerdrAppTile) -> HerdrAppShared.Icon? {
+        let own = text(typed)
+        let shown = own ?? automatic.text
+        let color = leadingEmoji(of: shown) == nil ? color : nil
+        guard own != nil || color != nil else { return nil }
+        return HerdrAppShared.Icon(text: own, color: color, machine: nil)
+    }
+
+    /// The tile editor's preview.
+    static func edited(typed: String, color: String?, over automatic: HerdrAppTile) -> HerdrAppTile {
+        HerdrAppTile(text: text(typed) ?? automatic.text, fill: Self.color(color).map(Fill.color) ?? automatic.fill)
     }
 
     static func launcher(_ entry: HerdrAppShared.LauncherList.Entry) -> HerdrAppTile? {

@@ -227,6 +227,59 @@ import Testing
                 == nil)
     }
 
+    // MARK: Editor
+
+    @Test func swatchesAreTheEditorsNamesInOrderAndEachResolves() {
+        #expect(HerdrAppTile.swatches.count == 28)
+        #expect(Array(HerdrAppTile.swatches.prefix(3)) == ["teal", "orange", "blue"])
+        #expect(HerdrAppTile.swatches[13] == "navy")
+        #expect(HerdrAppTile.swatches[14] == "ctp-rosewater")
+        #expect(HerdrAppTile.swatches.last == "ctp-lavender")
+        for name in HerdrAppTile.swatches {
+            #expect(HerdrAppTile.color(name) != nil, "\(name)")
+        }
+    }
+
+    @Test func theEditorSavesLettersAndAColourButNoColourForAnEmoji() {
+        let letters = HerdrAppTile(text: "W", fill: .color("#22a99a"))
+        #expect(
+            HerdrAppTile.icon(typed: " Lab ", color: "red", over: letters)
+                == HerdrAppShared.Icon(text: "La", color: "red", machine: nil))
+        #expect(
+            HerdrAppTile.icon(typed: "🚀", color: "red", over: letters)
+                == HerdrAppShared.Icon(text: "🚀", color: nil, machine: nil))
+        #expect(
+            HerdrAppTile.icon(typed: "", color: "navy", over: letters)
+                == HerdrAppShared.Icon(text: nil, color: "navy", machine: nil))
+        #expect(HerdrAppTile.icon(typed: "  ", color: nil, over: letters) == nil)
+        let emoji = HerdrAppTile(text: "🚀", fill: .color("#22a99a"))
+        #expect(HerdrAppTile.icon(typed: "", color: "navy", over: emoji) == nil)
+    }
+
+    @Test func theEditorsPreviewFallsToTheAutomaticTile() {
+        let automatic = HerdrAppTile(text: "W", fill: .color("#22a99a"))
+        #expect(
+            HerdrAppTile.edited(typed: "Lab", color: nil, over: automatic)
+                == HerdrAppTile(text: "La", fill: .color("#22a99a")))
+        #expect(
+            HerdrAppTile.edited(typed: "", color: "navy", over: automatic)
+                == HerdrAppTile(text: "W", fill: .color("#2f4b8f")))
+        #expect(HerdrAppTile.edited(typed: "", color: nil, over: automatic) == automatic)
+    }
+
+    @Test func theAutomaticTileLeavesOutTheOwnIcon() throws {
+        let shared = try Self.shared(
+            #"{"space.icons": {"s1": {"text": "Ow", "color": "lime"}}, \#(Self.launchers)}"#)
+        #expect(
+            HerdrAppTile.space(id: "s1", name: "box", isNamed: true, machine: nil, in: shared, withOwnIcon: false)
+                == HerdrAppTile(text: "Bx", fill: .color("#fe640b")))
+        let space = HerdrAppTile(text: "S", fill: .color("#5b8def"))
+        let own = Self.task(icon: HerdrAppShared.Icon(text: "Tk", color: "red", machine: nil))
+        #expect(
+            HerdrAppTile.task(own, firstSpace: space, withOwnIcon: false)
+                == HerdrAppTile(text: "W", fill: .color("#5b8def")))
+    }
+
     // MARK: Fixture
 
     @Test func theFixturesTiles() throws {

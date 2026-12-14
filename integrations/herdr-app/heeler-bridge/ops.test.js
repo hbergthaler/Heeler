@@ -41,7 +41,7 @@ function send(op, args, state = STATE) {
 const KEYS = Object.fromEntries([
   ...["upsert", "tick", "done", "move", "reorder", "link", "unlink", "pane", "delete", "icon"].map((x) => [`task.${x}`, "tasks.v1"]),
   ...["pin", "unpin", "reorder"].map((x) => [`space.${x}`, "space.pins"]),
-  ["space.icon", "space.icons"], ["launcher.pin", "launcher.pins"], ["launcher.unpin", "launcher.pins"],
+  ["space.icon", "space.icons"], ["launcher.icon", "launcher.icons"], ["launcher.pin", "launcher.pins"], ["launcher.unpin", "launcher.pins"],
   ["pane.hide", "panes.hidden"], ["pane.show", "panes.hidden"], ["agents.order", "agents.order.v2"],
 ]);
 const applied = (op, args) => {
@@ -230,6 +230,14 @@ test("space.icon", () => {
   assert.deepEqual(v, { w3: { text: "L", color: "red", machine: "spark" } });
   assert.deepEqual(send("space.icon", { id: "w3", icon: null }, { "space.icons": v }).value, {});
   assert.deepEqual(send("space.icon", { id: "w3", icon: { text: "", color: "" } }, { "space.icons": v }).value, {});
+});
+
+test("launcher.icon", () => {
+  const v = applied("launcher.icon", { key: "f/a", icon: { text: "D", color: "blue" } });
+  assert.deepEqual(v, { "f/a": { text: "D", color: "blue" } });
+  assert.deepEqual(send("launcher.icon", { key: "f/a", icon: null }, { "launcher.icons": v }).value, {});
+  assert.deepEqual(send("launcher.icon", { key: "f/a", icon: { text: "", color: "" } }, { "launcher.icons": v }).value, {});
+  assert.equal(refused("launcher.icon", { icon: { text: "D" } }), "The key is not a string");
 });
 
 test("launcher.pin", () => {

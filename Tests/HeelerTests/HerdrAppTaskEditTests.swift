@@ -256,6 +256,22 @@ import Testing
         #expect(ids(store) == ["t1", "t3"])
     }
 
+    @Test func aTasksIconIsSetAndCleared() async throws {
+        let (store, box) = await store()
+        let icon = HerdrAppShared.Icon(text: "B", color: "red", machine: nil)
+
+        let set = await apply(store, box) { HerdrAppTaskEdit.setIcon("t1", to: icon, in: $0) }
+        #expect(set.op == "task.icon")
+        #expect(set.args == Self.json(#"{"id":"t1","icon":{"text":"B","color":"red"}}"#))
+        #expect(task(store, "t1")?.icon == icon)
+
+        let cleared = await apply(store, box) { HerdrAppTaskEdit.setIcon("t1", to: nil, in: $0) }
+        #expect(cleared.args == Self.json(#"{"id":"t1","icon":null}"#))
+        #expect(task(store, "t1")?.icon == nil)
+
+        #expect(await store.change(HerdrAppTaskEdit.key) { HerdrAppTaskEdit.setIcon("t9", to: icon, in: $0) } == .failed)
+    }
+
     @Test func aTaskStoredWithOneLinkIsSentWithLinks() async {
         let box = Box(values: [
             HerdrAppTaskEdit.key: Self.json(

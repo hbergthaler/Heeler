@@ -87,6 +87,38 @@ import Testing
         #expect(list.visualOrder == ["spark/sp9c", "sp2b", "sp2a"])
     }
 
+    @Test func anUnpinnedSpaceGoesBackBelowItsOldNeighbour() throws {
+        let spaces = [
+            Self.home: [
+                Self.space("spc", "c", order: 0), Self.space("spa", "a", order: 1), Self.space("spb", "b", order: 2),
+                Self.space("spp", "p", order: 3),
+            ]
+        ]
+        func ids(_ json: String) throws -> [String] {
+            Self.ids(try Self.list(spaces, shared: json).groups.first)
+        }
+        #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spc":"spb"}}}"#) == ["spa", "spb", "spc"])
+        #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spa":null}}}"#) == ["spa", "spc", "spb"])
+        // A neighbour that is pinned or gone puts the space first.
+        #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spb":"spp"}}}"#) == ["spb", "spc", "spa"])
+        #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spb":"gone"}}}"#) == ["spb", "spc", "spa"])
+        // A pinned space's own entry moves nothing.
+        #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spp":null}}}"#) == ["spc", "spa", "spb"])
+    }
+
+    @Test func aWorktreeStillNestsUnderItsCheckoutAfterTheMove() throws {
+        let list = try Self.list(
+            [
+                Self.home: [
+                    Self.space("sp2a", "dotfiles", order: 0), Self.space("sp2x", "x", order: 1),
+                    Self.space("wt1", "feat", order: 2),
+                ]
+            ],
+            shared: #"{"space.pins":{"order":[],"after":{"sp2a":"sp2x"}},"space.worktrees":{"wt1":"dotfiles"}}"#)
+        #expect(Self.ids(list.groups.first) == ["sp2x", "sp2a", "wt1"])
+        #expect(list.groups.first?.rows.map(\.isNested) == [false, false, true])
+    }
+
     @Test func worktreesNestUnderTheirCheckout() throws {
         let list = try Self.list(
             [

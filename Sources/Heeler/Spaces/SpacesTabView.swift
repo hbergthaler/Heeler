@@ -9,6 +9,8 @@ struct SpacesListView: View {
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
+    @State private var tileSpace: SpacesTabModel.Space?
+    @State private var notice: String?
 
     var body: some View {
         // A nil selection, the narrow stack's, makes a list without selection.
@@ -21,6 +23,21 @@ struct SpacesListView: View {
                         description: Text("The Herdr desktop app's spaces show here while their Hosts are connected."))
                 }
             }
+            .sheet(item: $tileSpace) { space in
+                if let store, let shared = store.shared {
+                    SpacesTileEditorSheet(
+                        name: space.row.name, icon: shared.spaceIcons[space.id],
+                        automatic: HerdrAppTile.space(
+                            id: space.id, name: space.row.name, isNamed: space.isNamed, machine: space.row.machine,
+                            in: shared, withOwnIcon: false)
+                    ) { icon in
+                        await store.change(HerdrAppSpaceEdit.iconsKey) {
+                            HerdrAppSpaceEdit.setIcon(icon, ofSpace: space.id, machine: space.row.machine, in: $0)
+                        }
+                    }
+                }
+            }
+            .taskChangeNotice($notice)
     }
 
     @ViewBuilder
@@ -29,7 +46,7 @@ struct SpacesListView: View {
             Section {
                 if !store.conflicts.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("The Herdr desktop app's tasks changed first, so some changes made here were not applied.")
+                        Text("The Herdr desktop app's tasks, pins or tiles changed first, so some changes made here were not applied.")
                         Button("Dismiss") {
                             for conflict in store.conflicts { store.discard(conflict.id) }
                         }
@@ -55,12 +72,21 @@ struct SpacesListView: View {
         }
         if !model.pinned.isEmpty {
             Section("Pinned") {
-                ForEach(model.pinned) { row(for: $0) }
+                let ids = model.pinned.map(\.id)
+                ForEach(model.pinned) { row(for: $0, isPinned: true) }
+                    .onMove(perform: store.map { store in
+                        { (source: IndexSet, destination: Int) in
+                            guard let from = source.first,
+                                let onto = HerdrAppTaskEdit.target(ofMoving: from, to: destination, in: ids)
+                            else { return }
+                            changePins(store) { HerdrAppSpaceEdit.reorder(ids[from], onto: onto, in: $0) }
+                        }
+                    })
             }
         }
         ForEach(Array(model.groups.enumerated()), id: \.offset) { _, group in
             Section {
-                ForEach(group.spaces) { row(for: $0) }
+                ForEach(group.spaces) { row(for: $0, isPinned: false) }
             } header: {
                 if let title = group.title {
                     Text(verbatim: title)
@@ -74,14 +100,38 @@ struct SpacesListView: View {
     }
 
     @ViewBuilder
-    private func row(for space: SpacesTabModel.Space) -> some View {
+    private func row(for space: SpacesTabModel.Space, isPinned: Bool) -> some View {
         if selection != nil {
             SpaceRow(space: space).tag(SpacesDestination.space(space.id))
-                .contextMenu { Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) } }
+                .contextMenu { menu(for: space, isPinned: isPinned) }
         } else {
             NavigationLink(value: SpacesDestination.space(space.id)) { SpaceRow(space: space) }
-                .contextMenu { Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) } }
+                .contextMenu { menu(for: space, isPinned: isPinned) }
         }
+    }
+
+    @ViewBuilder
+    private func menu(for space: SpacesTabModel.Space, isPinned: Bool) -> some View {
+        Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) }
+        if let store {
+            if isPinned {
+                Button("Unpin", systemImage: "pin.slash") {
+                    changePins(store) { HerdrAppSpaceEdit.unpin(space.id, in: $0) }
+                }
+            } else {
+                let neighbour = model.neighbour(above: space.id)
+                Button("Pin", systemImage: "pin") {
+                    changePins(store) { HerdrAppSpaceEdit.pin(space.id, after: neighbour, in: $0) }
+                }
+            }
+            Button("Edit Tile…", systemImage: "paintpalette") { tileSpace = space }
+        }
+    }
+
+    private func changePins(
+        _ store: HerdrAppSharedStore, _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?
+    ) {
+        Task { notice = await store.change(HerdrAppSpaceEdit.pinsKey, build).notApplied }
     }
 }
 

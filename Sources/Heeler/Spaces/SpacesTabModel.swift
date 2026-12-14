@@ -201,6 +201,16 @@ struct SpacesTabModel: Equatable, Sendable {
         (pinned + groups.flatMap(\.spaces)).first { $0.id == id }
     }
 
+    /// The space listed right above `id` in its group, standing in for the one the mod pins it after; nil for a
+    /// group's first space and a space in no group.
+    func neighbour(above id: String) -> String? {
+        for group in groups {
+            guard let at = group.spaces.firstIndex(where: { $0.id == id }) else { continue }
+            return at > 0 ? group.spaces[at - 1].id : nil
+        }
+        return nil
+    }
+
     func task(_ id: String) -> TaskRow? {
         (sidebar + backlog + done).first { $0.id == id }
     }

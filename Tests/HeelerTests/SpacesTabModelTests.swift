@@ -84,6 +84,20 @@ import Testing
         #expect(model.space("gone") == nil)
     }
 
+    @Test func aSpacesNeighbourIsTheOneListedAboveItInItsGroup() throws {
+        let model = Self.model(
+            [
+                Self.home: [
+                    Self.space("sp2a", "app", order: 0), Self.space("sp2b", "web", order: 1),
+                    Self.space("sp2c", "api", order: 2),
+                ]
+            ],
+            shared: try Self.shared(#"{"space.pins":{"order":["sp2c"]}}"#))
+        #expect(model.neighbour(above: "sp2b") == "sp2a")
+        #expect(model.neighbour(above: "sp2a") == nil)
+        #expect(model.neighbour(above: "sp2c") == nil)
+    }
+
     @Test func aHomeAloneHasOneUntitledGroup() throws {
         let model = Self.model([Self.home: [Self.space("sp2a", "app", order: 0)]], shared: try Self.shared())
         #expect(model.groups.map(\.title) == [nil])

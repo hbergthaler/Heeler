@@ -72,8 +72,15 @@ struct HerdrAppSpaceList: Equatable, Sendable {
         self.pinned = pinned
 
         self.groups = groups.compactMap { group in
-            let rest = group.rows.filter { unpinned[$0.id] != nil }
+            var rest = group.rows.filter { unpinned[$0.id] != nil }
             guard !rest.isEmpty else { return nil }
+            // As the desktop's `ordered()`: a space unpinned since goes back below its old neighbour.
+            for (id, neighbour) in shared.spacePins.after.sorted(by: { $0.key < $1.key }) {
+                guard let at = rest.firstIndex(where: { $0.id == id }) else { continue }
+                let row = rest.remove(at: at)
+                let to = neighbour.flatMap { neighbour in rest.firstIndex { $0.id == neighbour } }.map { $0 + 1 } ?? 0
+                rest.insert(row, at: to)
+            }
             let checkouts = Checkouts(rest, worktrees: worktrees)
             var trees: [String: [Row]] = [:]
             for var row in rest {

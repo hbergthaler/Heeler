@@ -18837,6 +18837,9 @@
         }
       }
     },
+    "Color" : {
+
+    },
     "Comes with the Host Helper, not available yet" : {
       "localizations" : {
         "ja" : {
@@ -25327,6 +25330,9 @@
           }
         }
       }
+    },
+    "Edit Tile…" : {
+
     },
     "Edited %lld file" : {
       "localizations" : {
@@ -41592,6 +41598,9 @@
           }
         }
       }
+    },
+    "Letters" : {
+
     },
     "Light" : {
       "comment" : "Appearance option",
@@ -72836,13 +72845,13 @@
         }
       }
     },
-    "The Herdr desktop app did not apply this change, because its tasks changed first. Try again." : {
+    "The Herdr desktop app did not apply this change, because its tasks, pins or tiles changed first. Try again." : {
 
     },
     "The Herdr desktop app's spaces show here while their Hosts are connected." : {
 
     },
-    "The Herdr desktop app's tasks changed first, so some changes made here were not applied." : {
+    "The Herdr desktop app's tasks, pins or tiles changed first, so some changes made here were not applied." : {
 
     },
     "The Herdr launcher at %@ could not run. Check that this launcher exists, is executable, and can start Herdr. Pair the Host again if its path changed." : {
@@ -82781,6 +82790,9 @@
           }
         }
       }
+    },
+    "Tile" : {
+      "comment" : "Title of the sheet that edits a space's or task's tile: its letters and colour."
     },
     "Timed out" : {
       "localizations" : {

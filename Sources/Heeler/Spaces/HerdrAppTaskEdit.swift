@@ -144,6 +144,14 @@ enum HerdrAppTaskEdit {
         return operation("task.delete", ["id": .string(id)], list)
     }
 
+    static func setIcon(_ id: String, to icon: HerdrAppShared.Icon?, in value: JSONValue) -> HerdrAppBridge.Operation? {
+        var list = tasks(in: value)
+        guard let i = index(of: id, in: list) else { return nil }
+        let stored = icon?.stored ?? .null
+        list[i]["icon"] = stored
+        return operation("task.icon", ["id": .string(id), "icon": stored], list)
+    }
+
     /// The task a row moved by `onMove` from `source` to `destination` is put in place of; nil when it stays.
     static func target(ofMoving source: Int, to destination: Int, in ids: [String]) -> String? {
         if destination > source + 1 { return ids[destination - 1] }

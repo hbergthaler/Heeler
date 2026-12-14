@@ -206,6 +206,7 @@ struct TaskDetailView: View {
         case editor
         case link
         case sidebar
+        case tile
         case pane(link: Int, space: SpacesTabModel.Space)
 
         var id: String {
@@ -213,6 +214,7 @@ struct TaskDetailView: View {
             case .editor: "editor"
             case .link: "link"
             case .sidebar: "sidebar"
+            case .tile: "tile"
             case .pane(let link, _): "pane-\(link)"
             }
         }
@@ -299,6 +301,8 @@ struct TaskDetailView: View {
             switch sheet {
             case .editor:
                 editor
+            case .tile:
+                tileEditor
             case .link:
                 SpacesSpacePicker(model: model) { space in
                     change { HerdrAppTaskEdit.link(task.id, to: space.link, in: $0) }
@@ -351,6 +355,7 @@ struct TaskDetailView: View {
                     }
                 }
             }
+            Button("Edit Tile…", systemImage: "paintpalette") { sheet = .tile }
             Button("Add Link…", systemImage: "link") { sheet = .link }
             Divider()
             Button("Delete Task…", systemImage: "trash", role: .destructive) { confirmsDelete = true }
@@ -384,6 +389,19 @@ struct TaskDetailView: View {
                 await store.change(HerdrAppTaskEdit.key) {
                     HerdrAppTaskEdit.upsert([task.id], markdown: markdown, space: space, section: task.section, in: $0)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tileEditor: some View {
+        if let store, let shown = store.shared?.tasks.first(where: { $0.id == task.id }) {
+            let firstSpace = task.links.first.flatMap { $0.state == .open ? $0.tile : nil }
+            SpacesTileEditorSheet(
+                name: task.title, icon: shown.icon,
+                automatic: HerdrAppTile.task(shown, firstSpace: firstSpace, withOwnIcon: false)
+            ) { icon in
+                await store.change(HerdrAppTaskEdit.key) { HerdrAppTaskEdit.setIcon(task.id, to: icon, in: $0) }
             }
         }
     }
