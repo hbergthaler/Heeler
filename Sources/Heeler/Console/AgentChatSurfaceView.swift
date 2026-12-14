@@ -119,6 +119,7 @@ struct AgentChatSurfaceView: View {
     @Environment(\.portPreviewOpener) private var portPreview
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(HerdrAppSharedStore.self) private var herdrAppShared: HerdrAppSharedStore?
     @Environment(\.sceneWindow) private var sceneWindow
     @Environment(\.detailCrossfade) private var detailCrossfade
     @Environment(\.consoleHostFilter) private var hostFilter
@@ -2489,6 +2490,7 @@ struct AgentChatSurfaceView: View {
                 sharedModals.handOffRequest = HandOffRequest(source: agent)
             })
         }
+        actions += AgentDetailHeaderAction.taskTicks(for: agent, console: console, store: herdrAppShared)
         let offers = AgentDetailMenuOffers(
             capabilities: console.capabilities(for: agent.hostID), workspaceID: agent.agent.workspaceID,
             removesSavedChat: console.isSavedChat(agent.id))

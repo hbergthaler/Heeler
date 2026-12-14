@@ -9,6 +9,7 @@ Entries reference the pull request that made the change.
 
 ### Added
 
+- Tick the next open subtask of an Agent's task with **Tick Next Subtask** in the Agent's menu, or of a space's first Sidebar task from the space's context menu in the **Spaces** tab. A notice names the subtask and the next one, with **Undo**, and **Undo Last Tick** reopens the last 20 ticks one by one, skipping any changed since. Needs the `heeler-bridge` mod. (PR #TBD)
 - Pin and unpin a space from its context menu in the **Spaces** tab, drag pinned spaces into another order, and set a space's or a task's tile with **Edit Tile…**: one or two letters or an emoji, and a colour from the desktop's swatches, or **Reset** to the automatic one. Needs the `heeler-bridge` mod in the desktop app. (PR #TBD)
 - Edit the Herdr desktop app's tasks from the **Spaces** tab: write a task as markdown (in a space with **Add Task**, in **All Tasks** for the Backlog), edit it, tick its subtasks, mark it done or reopen it, move it between Sidebar and Backlog, reorder tasks with **Edit**, link spaces and panes, and delete it. Changes wait on the device while the desktop app isn't running. Needs the `heeler-bridge` mod in the desktop app. (PR #TBD)
 - Show only one space's Agents in the **Agents** tab: choose **Show Agents** from a space's context menu in the **Spaces** tab or in the space itself. A chip with the space's name sits over the list until you tap it, also after a relaunch, and a space without Agents reads **No agents in this space.** (PR #TBD)

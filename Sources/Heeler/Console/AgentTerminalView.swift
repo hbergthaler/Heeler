@@ -309,6 +309,7 @@ struct AgentTerminalView: View {
     /// Where the Attach Links button sits, for the drawer handle to clear.
     @State private var attachLinksFrame: CGRect?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(HerdrAppSharedStore.self) private var herdrAppShared: HerdrAppSharedStore?
     /// This view's own window, for hosts without a scene root.
     @State private var mountedWindow = WindowReference()
     @Environment(\.detailTopChromeInset) private var topChromeInset
@@ -1284,6 +1285,7 @@ struct AgentTerminalView: View {
                 sharedModals.handOffRequest = HandOffRequest(source: agent)
             })
         }
+        actions += AgentDetailHeaderAction.taskTicks(for: agent, console: console, store: herdrAppShared)
         let offers = AgentDetailMenuOffers(
             capabilities: console.capabilities(for: agent.hostID), workspaceID: agent.agent.workspaceID,
             removesSavedChat: console.isSavedChat(agent.id))

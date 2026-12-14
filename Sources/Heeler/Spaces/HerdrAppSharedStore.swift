@@ -136,6 +136,10 @@ final class HerdrAppSharedStore {
     }
 
     private(set) var detectedHostID: Host.ID?
+    /// Kept until the app ends, as on the desktop.
+    var ticks = HerdrAppTaskTicks()
+    /// What the last tick or undo did, for the Console's toast.
+    var tickNotice: HerdrAppTaskTicks.Notice?
     private var result: Loaded? {
         didSet { updateOverlay() }
     }

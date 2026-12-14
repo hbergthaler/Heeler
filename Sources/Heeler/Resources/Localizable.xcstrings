@@ -10753,6 +10753,9 @@
         }
       }
     },
+    "All subtasks done" : {
+      "comment" : "Toast after the last open subtask of a task was ticked."
+    },
     "All Up to Date" : {
       "localizations" : {
         "ja" : {
@@ -45109,6 +45112,9 @@
     "Next try in %@" : {
 
     },
+    "Next: %@" : {
+      "comment" : "Toast after a subtask was ticked. %@ is the next open subtask."
+    },
     "Night Owl" : {
       "shouldTranslate" : false
     },
@@ -46183,6 +46189,9 @@
         }
       }
     },
+    "No open subtask" : {
+      "comment" : "Toast after Tick Next Subtask on a task whose subtasks are all done."
+    },
     "No other machines yet" : {
       "comment" : "Tailscale peer summary",
       "localizations" : {
@@ -46822,6 +46831,9 @@
           }
         }
       }
+    },
+    "No task here" : {
+      "comment" : "Toast after Tick Next Subtask where no task is linked to the space or pane."
     },
     "No Terminal Selected" : {
       "localizations" : {
@@ -48603,6 +48615,9 @@
         }
       }
     },
+    "Nothing to undo" : {
+      "comment" : "Toast after Undo Last Tick when no ticked subtask is left to reopen."
+    },
     "Nothing was sent" : {
       "localizations" : {
         "ja" : {
@@ -49872,6 +49887,9 @@
           }
         }
       }
+    },
+    "Open again" : {
+      "comment" : "Toast after Undo Last Tick reopened the subtask it names."
     },
     "Open an Amp Thread" : {
       "localizations" : {
@@ -82791,6 +82809,9 @@
         }
       }
     },
+    "Tick Next Subtask" : {
+
+    },
     "Tile" : {
       "comment" : "Title of the sheet that edits a space's or task's tile: its letters and colour."
     },
@@ -84542,6 +84563,9 @@
           }
         }
       }
+    },
+    "Undo Last Tick" : {
+
     },
     "Undone in the terminal" : {
       "localizations" : {

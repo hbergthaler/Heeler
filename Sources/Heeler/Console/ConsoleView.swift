@@ -221,18 +221,21 @@ struct ConsoleView: View {
             }
             .modifier(ConsoleStatusBarModifier(scheme: terminalStatusBarColorScheme))
             .overlay(alignment: .top) {
-                if let banner = bannerStore.banner {
-                    AgentNotificationBannerView(
-                        banner: banner,
-                        onDismiss: { bannerStore.dismiss() }
-                    ) {
-                        Task { @MainActor in
-                            await bannerStore.open(banner) { target in
-                                openNotificationTarget(target, requiresKnownAgent: banner.rexRecipient != nil)
+                VStack(spacing: 8) {
+                    if let banner = bannerStore.banner {
+                        AgentNotificationBannerView(
+                            banner: banner,
+                            onDismiss: { bannerStore.dismiss() }
+                        ) {
+                            Task { @MainActor in
+                                await bannerStore.open(banner) { target in
+                                    openNotificationTarget(target, requiresKnownAgent: banner.rexRecipient != nil)
+                                }
                             }
                         }
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     }
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    HerdrAppTickToast()
                 }
             }
             .animation(reduceMotion ? nil : .snappy, value: bannerStore.banner)

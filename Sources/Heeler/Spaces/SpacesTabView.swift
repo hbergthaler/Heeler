@@ -125,6 +125,16 @@ struct SpacesListView: View {
                 }
             }
             Button("Edit Tile…", systemImage: "paintpalette") { tileSpace = space }
+            if let task = model.shownTask(in: space.id), task.subtasks.contains(where: { !$0.done }) {
+                Button("Tick Next Subtask", systemImage: "checkmark.square") {
+                    Task { await store.tickNext(of: task.id) }
+                }
+            }
+            if !store.ticks.isEmpty {
+                Button("Undo Last Tick", systemImage: "arrow.uturn.backward") {
+                    Task { await store.untickLast() }
+                }
+            }
         }
     }
 

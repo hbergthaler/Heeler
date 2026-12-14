@@ -201,6 +201,19 @@ struct SpacesTabModel: Equatable, Sendable {
         (pinned + groups.flatMap(\.spaces)).first { $0.id == id }
     }
 
+    func space(on host: Host.ID, workspace: String) -> Space? {
+        (pinned + groups.flatMap(\.spaces)).first { $0.row.hostID == host && $0.row.workspaceID == workspace }
+    }
+
+    /// The desktop's `shownTask()`: the first Tasks row linked to the pane in the space, else to the space.
+    func shownTask(in space: String, pane: ConsoleTerminal.ID? = nil) -> TaskRow? {
+        let linked = tasks.filter { $0.links.contains { $0.spaceID == space } }
+        let onPane = pane.flatMap { pane in
+            linked.first { $0.links.contains { $0.spaceID == space && $0.pane?.id == pane } }
+        }
+        return onPane ?? linked.first
+    }
+
     /// The space listed right above `id` in its group, standing in for the one the mod pins it after; nil for a
     /// group's first space and a space in no group.
     func neighbour(above id: String) -> String? {

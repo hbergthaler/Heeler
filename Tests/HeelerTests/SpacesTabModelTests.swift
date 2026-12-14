@@ -322,4 +322,35 @@ import Testing
         let pane = try #require(space.tabs.first?.panes.first)
         #expect(space.link(to: pane) == .init(pane: nil, terminal: "spark/t-x", label: "tab 2 · zsh"))
     }
+
+    @Test func theShownTaskIsThePanesElseTheSpacesFirstSidebarTask() throws {
+        let pane = #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-pi","label":"pi"}}"#
+        let shared = try Self.tasks(
+            Self.task("backlog", links: pane, extra: #","section":"backlog""#),
+            Self.task("done", links: pane, extra: #","done":true"#),
+            Self.task("space", links: #"{"link":{"space":"sp2a"}}"#),
+            Self.task("pane", links: pane),
+            Self.task("folder", links: #"{"link":{"space":"sp0old","folder":"/src/app","name":"old"}}"#))
+        let terminals = [Self.terminal(paneID: "p1", tabPosition: 1, order: 0, agent: "pi", terminalID: "t-pi")]
+        let model = Self.model(
+            Self.fixtureSpaces, terminals: terminals,
+            spaceFolders: [Self.home: [HerdrCoreOrganization.spaceWorkspaceID("sp2b"): "/src/app"]], shared: shared)
+
+        #expect(model.shownTask(in: "sp2a", pane: .init(hostID: Self.home, paneID: "p1"))?.id == "pane")
+        #expect(model.shownTask(in: "sp2a")?.id == "space")
+        #expect(model.shownTask(in: "sp2a", pane: .init(hostID: Self.home, paneID: "other"))?.id == "space")
+        #expect(model.shownTask(in: "sp2b")?.id == "folder")
+        #expect(model.shownTask(in: "spark/sp9c") == nil)
+    }
+
+    @Test func aSpaceIsFoundByHostAndWorkspace() throws {
+        let model = Self.model(Self.fixtureSpaces, shared: try Self.fixture())
+        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2a"))?.id == "sp2a")
+        #expect(model.pinned.contains { $0.id == "sp2a" })
+        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2b"))?.id == "sp2b")
+        #expect(
+            model.space(on: Self.dgx, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp9c"))?.id == "spark/sp9c")
+        #expect(model.space(on: Self.dgx, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2a")) == nil)
+        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("gone")) == nil)
+    }
 }

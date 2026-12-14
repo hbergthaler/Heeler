@@ -1,15 +1,21 @@
 import SwiftUI
 
-extension ConsoleView {
-    var spacesModel: SpacesTabModel {
-        SpacesTabModel(
+extension SpacesTabModel {
+    @MainActor init(console: ConsoleStore, shared store: HerdrAppSharedStore?) {
+        self.init(
             workspaces: console.workspacesByHost, agents: console.agents, terminals: console.terminals,
             namedSpaces: console.hostNamedSpaces, spaceFolders: console.hostSpaceFolders,
-            shared: herdrAppShared?.shared ?? HerdrAppShared(values: [:]),
-            machines: herdrAppShared?.machines
+            shared: store?.shared ?? HerdrAppShared(values: [:]),
+            machines: store?.machines
                 ?? HerdrAppMachines(home: nil, machines: [], hosts: [], overrides: [:]),
             readyHosts: Set(console.hostStatuses.filter { $0.value == .connected }.keys)
                 .subtracting(console.hostsAwaitingSnapshot))
+    }
+}
+
+extension ConsoleView {
+    var spacesModel: SpacesTabModel {
+        SpacesTabModel(console: console, shared: herdrAppShared)
     }
 
     func openSpacePane(_ terminal: ConsoleTerminal) {
