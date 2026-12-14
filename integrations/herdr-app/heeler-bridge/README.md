@@ -23,7 +23,7 @@ writes a reply beside it.
 `base` and `revision` are `HerdrAppShared.revisions`' hash of the op's key
 (`Sources/Heeler/Spaces/HerdrAppShared.swift`): the lowercase SHA-256 hex of the
 value's canonical JSON, an absent key hashing as `null`. Heeler removes the
-reply first, then the request.
+request first, then the reply.
 
 ## Operations
 

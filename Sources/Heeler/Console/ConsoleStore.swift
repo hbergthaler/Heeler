@@ -5047,6 +5047,20 @@ extension ConsoleStore: NotificationTransportProvider {
         }
     }
 
+    /// Whether the Herdr desktop app answers `herdr-app status` on a herdr-core Host.
+    func herdrAppIsRunning(on hostID: Host.ID) async -> Bool {
+        guard let host = coreHost(hostID) else { return false }
+        return (try? await withCoreConnection(host) { await $0.desktopAppIsRunning() }) ?? false
+    }
+
+    /// Sends one change through the desktop app's `heeler-bridge` inbox on a herdr-core Host.
+    func sendHerdrAppChange(_ change: HerdrAppBridge.Change, on hostID: Host.ID) async throws -> HerdrAppBridge.Reply {
+        guard let host = coreHost(hostID) else { throw TransportError.cancelled }
+        return try await withCoreConnection(host) { transport in
+            try await HerdrAppBridge.send(change, home: try await transport.homeDirectory(), over: transport.hostServices)
+        }
+    }
+
     /// The home core's `machine.list`, over the Console's live link only; nil without one or on a failed call.
     func readHerdrAppMachines(on hostID: Host.ID) async -> [HerdrAppMachines.Machine]? {
         guard let session = (projections[hostID] as? HerdrCoreConsoleProjection)?.session,

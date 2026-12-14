@@ -15,6 +15,10 @@ Amended 2026-11-28 (see [Update 2026-11-28: Rename Agent and Move to Workspace](
 Rename Agent is offered, and Move to Workspace relabels a Terminal into a
 desktop space without the desktop app.
 
+Amended 2026-12-14 (see [Update 2026-12-14: Changes through the desktop app's heeler-bridge mod](#update-2026-12-14-changes-through-the-desktop-apps-heeler-bridge-mod)):
+Heeler changes the desktop app's shared state through the mod's inbox, and
+changes wait on the device while the app does not answer.
+
 ## Decision
 
 - herdr-core gets its own Transport, codec, and projection. The projection
@@ -381,3 +385,16 @@ desktop space already carry, so the move needs no running desktop app and
 Heeler still never writes the `herdr-app` document. A derived Workspace is no
 destination, since it has no space to label into. Rename Workspace still goes
 through the running desktop app.
+
+## Update 2026-12-14: Changes through the desktop app's heeler-bridge mod
+
+Heeler changes the desktop app's shared state only through the `heeler-bridge`
+mod's inbox ([README](../../integrations/herdr-app/heeler-bridge/README.md)):
+a request file naming the key's revision as `base`, answered by a reply file;
+it never writes `shared.json`. While the home is out of reach or
+`herdr-app status` does not answer, changes wait on the device (Application
+Support, readable after the first unlock, per Host and user) and are replayed
+in order on the next read. A change the desktop refuses is listed for the user
+to retry or discard instead of applied, so the desktop's edit wins. Unlike
+"does not poll" under Consequences, each read of the shared state therefore
+asks `herdr-app status` first while changes wait.

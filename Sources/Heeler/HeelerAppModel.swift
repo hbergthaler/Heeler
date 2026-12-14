@@ -131,6 +131,7 @@ final class HeelerAppModel {
         self.hostUpdates = hostUpdates
         herdrAppShared = HerdrAppSharedStore(
             defaults: .standard, recordFile: HerdrAppSharedStore.defaultRecordFile,
+            queueFile: HerdrAppSharedStore.defaultQueueFile,
             hosts: { [weak hostStore] in hostStore?.hosts ?? [] },
             isReachable: { [weak console] in console?.canReachNotificationFiles($0) == true },
             read: { [weak console] id in
@@ -138,7 +139,12 @@ final class HeelerAppModel {
                 return try await console.readHerdrAppShared(on: id)
             },
             machines: { [weak console] id in await console?.readHerdrAppMachines(on: id) },
-            coreID: { [weak console] in console?.hostCores[$0] })
+            coreID: { [weak console] in console?.hostCores[$0] },
+            desktopAppIsRunning: { [weak console] id in await console?.herdrAppIsRunning(on: id) ?? false },
+            send: { [weak console] id, change in
+                guard let console else { throw TransportError.cancelled }
+                return try await console.sendHerdrAppChange(change, on: id)
+            })
         // Installing or removing a Helper changes what the banner and Live
         // Activity gates may say, with the Console's connection unchanged.
         hostOnboarding = HostOnboardingDependencies(

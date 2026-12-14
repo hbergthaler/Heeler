@@ -12,7 +12,7 @@ const newId = (i) => Date.now().toString(36) + i.toString(36) + Math.random().to
 
 export default class HeelerBridge extends View {
   init(_props, cx) {
-    // Ids answered by this copy: the phone removes the reply before the request, which must not be answered again.
+    // Ids applied by this copy, so a request whose reply could not be written is not applied again.
     this.seen = new Set();
     this.busy = false;
     if (checking()) return;

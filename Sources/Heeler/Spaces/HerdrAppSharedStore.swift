@@ -100,6 +100,16 @@ final class HerdrAppSharedStore {
         .appending(path: "HeelerHerdrAppCache", directoryHint: .isDirectory)
         .appending(path: "shared-v1.json", directoryHint: .notDirectory)
 
+    /// Where the app keeps changes not yet applied, and conflicts: unsent work,
+    /// so in Application Support, which the system does not empty.
+    nonisolated static let defaultQueueFile: URL = URL.applicationSupportDirectory
+        .appending(path: "HeelerHerdrApp", directoryHint: .isDirectory)
+        .appending(path: "queue-v1.json", directoryHint: .notDirectory)
+
+    enum SubmitOutcome: Equatable, Sendable {
+        case applied, queued, conflict, failed
+    }
+
     private static let overrideKey = "herdr-app.home.override"
     private static let detectedKey = "herdr-app.home.detected"
     /// Where builds before `RecordFile` kept the last read: the preferences,
@@ -126,12 +136,28 @@ final class HerdrAppSharedStore {
     }
 
     private(set) var detectedHostID: Host.ID?
-    private var result: Loaded?
+    private var result: Loaded? {
+        didSet { updateOverlay() }
+    }
+    /// One per Host and user with changes pending or refused.
+    private var queues: [HerdrAppBridge.Queue] = [] {
+        didSet {
+            queueFile?.save(queues)
+            updateOverlay()
+        }
+    }
+    /// The last read with its Host and user's pending changes applied.
+    @ObservationIgnored private var overlay: HerdrAppShared?
 
     /// The running read, and the Host and user it reads as.
     @ObservationIgnored private var reading: (hostID: Host.ID, username: String, task: Task<Void, Never>)?
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let recordFile: RecordFile?
+    @ObservationIgnored private let queueFile: HerdrAppBridge.QueueFile?
+    /// The last submit, retry or replay, which the next one waits for.
+    @ObservationIgnored private var lane: Task<Void, Never>?
+    @ObservationIgnored private let desktopAppIsRunning: @MainActor (Host.ID) async -> Bool
+    @ObservationIgnored private let send: @MainActor (Host.ID, HerdrAppBridge.Change) async throws -> HerdrAppBridge.Reply
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
     @ObservationIgnored private let isReachable: @MainActor (Host.ID) -> Bool
     @ObservationIgnored private let read: @MainActor (Host.ID) async throws -> [String: JSONValue]?
@@ -139,21 +165,30 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private let coreID: @MainActor (Host.ID) -> String?
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
-    /// Nil `defaults` keeps the choices in memory only, and nil `recordFile`
-    /// the last read.
+    /// Nil `defaults` keeps the choices in memory only, nil `recordFile`
+    /// the last read, and nil `queueFile` the queues.
     init(
         defaults: UserDefaults? = nil,
         recordFile: URL? = nil,
+        queueFile: URL? = nil,
         hosts: @escaping @MainActor () -> [Host],
         isReachable: @escaping @MainActor (Host.ID) -> Bool,
         read: @escaping @MainActor (Host.ID) async throws -> [String: JSONValue]?,
         machines: @escaping @MainActor (Host.ID) async -> [HerdrAppMachines.Machine]? = { _ in nil },
         coreID: @escaping @MainActor (Host.ID) -> String? = { _ in nil },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        desktopAppIsRunning: @escaping @MainActor (Host.ID) async -> Bool = { _ in false },
+        send: @escaping @MainActor (Host.ID, HerdrAppBridge.Change) async throws -> HerdrAppBridge.Reply = { _, _ in
+            throw HerdrAppBridge.TimedOut()
+        }
     ) {
         let file = recordFile.map { RecordFile(url: $0) }
+        let queueFile = queueFile.map { HerdrAppBridge.QueueFile(url: $0) }
         self.defaults = defaults
         self.recordFile = file
+        self.queueFile = queueFile
+        self.desktopAppIsRunning = desktopAppIsRunning
+        self.send = send
         self.hosts = hosts
         self.isReachable = isReachable
         self.read = read
@@ -166,11 +201,13 @@ final class HerdrAppSharedStore {
             defaults?.removeObject(forKey: Self.formerRecordKey)
         }
         result = file?.load().map(Loaded.init)
+        queues = queueFile?.load() ?? []
         detectedHostID = defaults?.string(forKey: Self.detectedKey).flatMap(UUID.init(uuidString:))
         overrideHostID = defaults?.string(forKey: Self.overrideKey).flatMap(UUID.init(uuidString:))
         let savedOverrides = defaults?.dictionary(forKey: Self.machineOverridesKey) as? [String: String] ?? [:]
         machineOverrides = Dictionary(
             uniqueKeysWithValues: savedOverrides.compactMap { key, name in UUID(uuidString: key).map { ($0, name) } })
+        updateOverlay()
     }
 
     var candidates: [Host] {
@@ -198,8 +235,22 @@ final class HerdrAppSharedStore {
         return result
     }
 
-    /// Nil until the home Host was read as the user it signs in as.
-    var shared: HerdrAppShared? { homeResult?.shared }
+    /// The queue of the home Host and the user it signs in as now.
+    private var homeQueue: HerdrAppBridge.Queue? {
+        homeHost.flatMap { queue(hostID: $0.id, username: $0.username) }
+    }
+
+    /// Nil until the home Host was read as the user it signs in as; shows the
+    /// pending changes on top of that read.
+    var shared: HerdrAppShared? {
+        guard let homeResult else { return nil }
+        guard homeQueue?.pending.isEmpty == false else { return homeResult.shared }
+        return overlay ?? homeResult.shared
+    }
+
+    var pending: [HerdrAppBridge.Change] { homeQueue?.pending ?? [] }
+
+    var conflicts: [HerdrAppBridge.Change] { homeQueue?.conflicts ?? [] }
 
     /// The home core's `machine.list` as last read.
     var machineList: [HerdrAppMachines.Machine] { homeResult?.record.machines ?? [] }
@@ -238,12 +289,51 @@ final class HerdrAppSharedStore {
         dropForeignResult()
     }
 
+    /// Replays the home's pending changes first, then reads.
     func refresh() async {
+        var fresh = false
+        if !pending.isEmpty { fresh = await inLane { await self.replay().replied } }
+        await readShared(fresh: fresh)
+    }
+
+    /// Sends the change after whatever is pending, or keeps it pending on the
+    /// device while the home is out of reach or its desktop app does not answer.
+    func submit(_ operation: HerdrAppBridge.Operation) async -> SubmitOutcome {
+        let taken = homeHost
+        return await inLane { await self.submitTurn(operation, as: taken) }
+    }
+
+    /// Submits a conflict's operation again on the current revision; the
+    /// conflict stays listed when that fails.
+    func retry(_ id: String) async -> SubmitOutcome {
+        let taken = homeHost
+        return await inLane {
+            guard let taken,
+                let conflict = self.queue(hostID: taken.id, username: taken.username)?.conflicts.first(where: {
+                    $0.id == id
+                })
+            else { return .failed }
+            let outcome = await self.submitTurn(conflict.operation, as: taken)
+            if outcome != .failed {
+                self.updateQueue(hostID: taken.id, username: taken.username) { $0.conflicts.removeAll { $0.id == id } }
+            }
+            return outcome
+        }
+    }
+
+    func discard(_ id: String) {
+        guard let home = homeHost else { return }
+        updateQueue(hostID: home.id, username: home.username) { $0.conflicts.removeAll { $0.id == id } }
+    }
+
+    /// With `fresh`, a running read is waited for, never joined: the read after
+    /// a send must begin after it.
+    private func readShared(fresh: Bool = false) async {
         // A read for a Host that stopped being home, or for a user it no longer
         // signs in as, stores nothing, so the home is read after it.
         while let running = reading {
             await running.task.value
-            if running.hostID == homeHostID, running.username == homeHost?.username { return }
+            if !fresh, running.hostID == homeHostID, running.username == homeHost?.username { return }
         }
         guard let home = homeHost else { return }
         // A copy of another Host, or read as another user, goes, also when
@@ -287,6 +377,104 @@ final class HerdrAppSharedStore {
                 return
             }
         }
+    }
+
+    /// Runs `work` after the submit, retry or replay started before it, so two
+    /// quick changes never send on the same `base`.
+    private func inLane<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value {
+        let previous = lane
+        let turn = Task { @MainActor in
+            await previous?.value
+            return await work()
+        }
+        lane = Task { _ = await turn.value }
+        return await turn.value
+    }
+
+    private func submitTurn(_ operation: HerdrAppBridge.Operation, as taken: Host?) async -> SubmitOutcome {
+        guard let taken, homeHost?.id == taken.id, homeHost?.username == taken.username,
+            let base = homeResult?.shared.revisions[operation.key]
+        else { return .failed }
+        let change = HerdrAppBridge.Change(id: UUID().uuidString.lowercased(), operation: operation, base: base)
+        updateQueue(hostID: taken.id, username: taken.username) { $0.pending.append(change) }
+        let replay = await replay()
+        if replay.replied { await readShared(fresh: true) }
+        let queue = queue(hostID: taken.id, username: taken.username)
+        if queue?.conflicts.contains(where: { $0.id == change.id }) == true { return .conflict }
+        guard queue?.pending.contains(where: { $0.id == change.id }) == true else { return .applied }
+        guard replay.failed == change.id else { return .queued }
+        updateQueue(hostID: taken.id, username: taken.username) { $0.pending.removeAll { $0.id == change.id } }
+        return .failed
+    }
+
+    /// Sends the home's pending changes in order while it is in reach and its
+    /// desktop app answers; `failed` names the change whose send threw.
+    private func replay() async -> (replied: Bool, failed: String?) {
+        guard let home = homeHost, homeQueue?.pending.isEmpty == false, isReachable(home.id),
+            await desktopAppIsRunning(home.id)
+        else { return (false, nil) }
+        var replied = false
+        while homeHost?.id == home.id, homeHost?.username == home.username,
+            let change = queue(hostID: home.id, username: home.username)?.pending.first
+        {
+            let reply: HerdrAppBridge.Reply
+            do {
+                reply = try await send(home.id, change)
+            } catch {
+                return (replied, change.id)
+            }
+            replied = true
+            updateQueue(hostID: home.id, username: home.username) { queue in
+                guard let index = queue.pending.firstIndex(where: { $0.id == change.id }) else { return }
+                let key = change.operation.key
+                switch reply {
+                case .applied(let revision):
+                    queue.pending.remove(at: index)
+                    // Later changes to the key were made on top of this one.
+                    for later in queue.pending.indices[index...] where queue.pending[later].operation.key == key {
+                        queue.pending[later].base = revision
+                    }
+                case .conflict:
+                    // Later changes to the key were made on top of this one, so they go too.
+                    let refused = queue.pending[index...].filter { $0.operation.key == key }
+                    queue.pending.removeAll { pending in refused.contains { $0.id == pending.id } }
+                    queue.conflicts.append(contentsOf: refused)
+                }
+            }
+        }
+        return (replied, nil)
+    }
+
+    private func queue(hostID: Host.ID, username: String) -> HerdrAppBridge.Queue? {
+        queues.first { $0.hostID == hostID && $0.username == username }
+    }
+
+    /// A queue left with nothing pending and no conflict goes.
+    private func updateQueue(hostID: Host.ID, username: String, _ change: (inout HerdrAppBridge.Queue) -> Void) {
+        var all = queues
+        let index: Int
+        if let found = all.firstIndex(where: { $0.hostID == hostID && $0.username == username }) {
+            index = found
+        } else {
+            all.append(HerdrAppBridge.Queue(hostID: hostID, username: username, pending: [], conflicts: []))
+            index = all.count - 1
+        }
+        change(&all[index])
+        if all[index].pending.isEmpty, all[index].conflicts.isEmpty { all.remove(at: index) }
+        if all != queues { queues = all }
+    }
+
+    private func updateOverlay() {
+        guard let result,
+            let queue = queue(hostID: result.record.hostID, username: result.record.username),
+            !queue.pending.isEmpty
+        else {
+            overlay = nil
+            return
+        }
+        var values = result.record.values ?? [:]
+        for change in queue.pending { values[change.operation.key] = change.operation.value }
+        overlay = HerdrAppShared(values: values)
     }
 
     private func machines(overrides: [Host.ID: String]) -> HerdrAppMachines {
