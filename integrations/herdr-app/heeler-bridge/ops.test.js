@@ -66,9 +66,10 @@ test("revision hashes canonical JSON as HerdrAppShared does", () => {
   assert.equal(revision(undefined), sha256("null"));
 });
 
-test("inbox takes unanswered requests and finds orphaned replies", () => {
+test("inbox takes unanswered requests and leaves a reply whose request is gone", () => {
+  // d's reply, written after Heeler stopped waiting, answers the d Heeler resends; checked again, an applied d would be a conflict.
   const got = inbox(["a.json", "b.json", "b.reply.json", "c.json.heeler-1234-abcd", "d.reply.json"]);
-  assert.deepEqual(got, { requests: ["a"], orphans: ["d.reply.json"] });
+  assert.deepEqual(got, { requests: ["a"] });
 });
 
 test("a stale base is a conflict", () => {
@@ -78,7 +79,11 @@ test("a stale base is a conflict", () => {
 
 test("bad requests and failed ops are refused without conflict", () => {
   const read = (k) => STATE[k];
-  for (const text of ["{", "[]", JSON.stringify({ id: "other", op: "task.delete" }), JSON.stringify({ id: "r1", op: "nope" })]) {
+  for (const text of [
+    "{", "[]", JSON.stringify({ id: "r1", op: "nope" }),
+    // An op that is not a string: making it a key or text throws, which would stall every later request.
+    JSON.stringify({ id: "r1", op: { toString: null } }),
+  ]) {
     const r = handle("r1", text, read, LIVE);
     assert.equal(r.reply.id, "r1");
     assert.equal(r.reply.ok, false);
@@ -113,6 +118,49 @@ test("task.upsert", () => {
   assert.deepEqual(v, TASKS);
 
   assert.equal(refused("task.upsert", { ids: [], markdown: "\n- [ ] only a box\n" }), "The task has no title");
+});
+
+test("task.upsert makes new tasks under Heeler's ids, so an edit queued after the add applies", () => {
+  // Offline, Heeler adds "A" as p1 and then renames p1 "B"; both replay in order.
+  const add = send("task.upsert", { ids: [], newIds: ["p1"], markdown: "# A\n", space: "w2", section: "sidebar" });
+  assert.equal(add.reply.ok, true, add.reply.error);
+  assert.deepEqual(ids(add.value), ["t1", "t2", "t3", "p1"]);
+  const rename = send("task.upsert", { ids: ["p1"], newIds: [], markdown: "# B\n", space: "w2", section: "sidebar" }, { "tasks.v1": add.value });
+  assert.equal(rename.reply.ok, true, rename.reply.error);
+  assert.equal(task(rename.value, "p1").title, "B");
+
+  // An id that is not a string, or one a task already has, gets the desktop's.
+  const v = applied("task.upsert", { ids: [], newIds: ["t2", 7, "p2", "p2"], markdown: "# C\n\n# D\n\n# E\n\n# F\n", space: null });
+  assert.deepEqual(ids(v), ["t1", "new0", "new1", "p2", "new3", "t2", "t3"]);
+
+  // An edit of a task the list does not have is refused, not skipped.
+  assert.equal(refused("task.upsert", { ids: ["p1"], newIds: [], markdown: "# B\n", space: null }), "No such task");
+});
+
+test("task.upsert refuses a task open in nvim on the desktop, whose draft would write the old text back", () => {
+  // Renaming "Bridge" while the desktop has it in a draft: importing the draft, even after :q, writes "Bridge" back.
+  // The desktop's draft now, and its earlier shapes { file, id } and { files: [{ file, id }] }.
+  const rename = { ids: ["t1"], markdown: "# B\n\nThe mod\n\n- [ ] open one\n", space: null };
+  for (const draft of [
+    { base: "/s/a", files: [{ file: "/s/a.md", ids: ["t2", "t1"] }], terminal: "k1", link: null, section: "backlog", quiet: false },
+    { file: "/s/a.md", id: "t1", terminal: "k1", link: null, section: "backlog" },
+    { files: [{ file: "/s/a.md", id: "t1" }], terminal: "k1", link: null, section: "backlog" },
+  ]) {
+    const state = { "tasks.v1": TASKS, "tasks.drafts.v1": { drafts: [draft] } };
+    const r = send("task.upsert", rename, state);
+    assert.deepEqual(r, { reply: { id: "r1", ok: false, error: "The task is open in nvim on the desktop", conflict: false } }, JSON.stringify(draft));
+    // Another task, and a new one, still apply.
+    const other = send("task.upsert", { ids: ["t3"], markdown: "# Shipped v2\n\n# New\n", space: null }, state);
+    assert.equal(other.reply.ok, true, other.reply.error);
+    assert.deepEqual(ids(other.value), ["t1", "new0", "t2", "t3"]);
+  }
+
+  // A draft of new tasks holds no task, and an imported draft is gone.
+  for (const drafts of [[{ base: "/s/b", files: [{ file: "/s/b.md", ids: [] }], terminal: "k2" }, { file: "/s/c.md", id: null, terminal: "k3" }], []]) {
+    const r = send("task.upsert", rename, { "tasks.v1": TASKS, "tasks.drafts.v1": { drafts } });
+    assert.equal(r.reply.ok, true, r.reply.error);
+    assert.equal(task(r.value, "t1").title, "B");
+  }
 });
 
 test("task markdown vectors: serialize", () => {
@@ -165,6 +213,11 @@ test("task.move", () => {
   v = send("task.move", { id: "t1", section: "sidebar" }, state).value;
   assert.deepEqual(ids(v), ["t2", "t3", "t1"]);
   assert.equal(task(v, "t1").section, "sidebar");
+  // Back to Backlog: before the first open Backlog task, or at the end when there is none.
+  v = send("task.move", { id: "t1", section: "backlog" }, { "tasks.v1": v }).value;
+  assert.deepEqual(ids(v), ["t1", "t2", "t3"]);
+  v = send("task.move", { id: "t1", section: "backlog" }, { "tasks.v1": { tasks: [TASKS.tasks[0], TASKS.tasks[2]] } }).value;
+  assert.deepEqual(ids(v), ["t3", "t1"]);
   assert.equal(refused("task.move", { id: "t3", section: "backlog" }), "The task is done");
   assert.equal(refused("task.move", { id: "t2", section: "sidebar" }), "A Sidebar task needs a space");
 });
@@ -184,6 +237,7 @@ test("task.unlink", () => {
   const state = { "tasks.v1": { tasks: [{ ...TASKS.tasks[0], links: [TASKS.tasks[0].links[0]] }] } };
   const r = send("task.unlink", { id: "t1", index: 0 }, state);
   assert.equal(r.reply.error, "A Sidebar task needs a space");
+  assert.equal(refused("task.unlink", { id: "t3", index: 0 }), "A Sidebar task needs a space");
   assert.equal(refused("task.unlink", { id: "t1", index: 4 }), "No such link");
 });
 
@@ -211,6 +265,8 @@ test("space.pin", () => {
   const state = { "space.pins": { order: [], after: {} } };
   assert.deepEqual(send("space.pin", { id: "w2" }, state).value, { order: ["w2"], after: { w2: "w1" } });
   assert.deepEqual(send("space.pin", { id: "w1" }, state).value, { order: ["w1"], after: { w1: null } });
+  // A pinned space above is skipped: with w1 pinned, w2 has no unpinned neighbour to return under.
+  assert.deepEqual(send("space.pin", { id: "w2" }, { "space.pins": { order: ["w1"], after: {} } }).value, { order: ["w1", "w2"], after: { w2: null } });
   assert.deepEqual(applied("space.pin", { id: "w2" }), STATE["space.pins"]);
 });
 
@@ -245,6 +301,11 @@ test("launcher.pin", () => {
   assert.deepEqual(applied("launcher.pin", { key: "f/a" }), ["f/a"]);
 });
 
+test("launcher.pin refuses a key that is not a string", () => {
+  // A missing key would put a hole in the list, and the reply's revision would not match the list the desktop stores.
+  for (const args of [{}, { key: null }, { key: 7 }]) assert.equal(refused("launcher.pin", args), "The key is not a string", JSON.stringify(args));
+});
+
 test("launcher.unpin", () => {
   assert.deepEqual(applied("launcher.unpin", { key: "f/a" }), []);
 });
@@ -260,6 +321,8 @@ test("pane.show", () => {
 });
 
 test("agents.order", () => {
+  // The desktop reads agents.order.v2; the former agents.order would leave its pane order as it was.
+  assert.equal(send("agents.order", { mode: "custom", keys: [] }).key, "agents.order.v2");
   assert.deepEqual(applied("agents.order", { mode: "custom", keys: ["a", 1, "b"] }), { mode: "custom", keys: ["a", "b"] });
   assert.deepEqual(applied("agents.order", { mode: "other", keys: null }), { mode: "state", keys: [] });
 });

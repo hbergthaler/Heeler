@@ -34,12 +34,13 @@ struct TaskMarkdownTextView: UIViewRepresentable {
         if textView.text != text {
             textView.text = text
         }
+        // A UIKit view ignores `.disabled`; read-only stops typing that would not be saved.
+        textView.isEditable = context.environment.isEnabled
     }
 
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var text: Binding<String>
-        private var isReplacing = false
 
         init(text: Binding<String>) {
             self.text = text
@@ -54,16 +55,13 @@ struct TaskMarkdownTextView: UIViewRepresentable {
         func textView(
             _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String
         ) -> Bool {
-            guard !isReplacing,
-                let key = HerdrAppTaskMarkdown.listKey(typing: replacement, over: range, in: textView.text ?? ""),
+            guard let key = HerdrAppTaskMarkdown.listKey(typing: replacement, over: range, in: textView.text ?? ""),
                 let start = textView.position(from: textView.beginningOfDocument, offset: key.range.location),
                 let end = textView.position(from: start, offset: key.range.length),
                 let replaced = textView.textRange(from: start, to: end)
             else { return true }
             // Replacing through UITextInput keeps undo working.
-            isReplacing = true
             textView.replace(replaced, withText: key.text)
-            isReplacing = false
             textViewDidChange(textView)
             return false
         }
@@ -75,7 +73,8 @@ struct SpacesTaskEditorSheet: View {
     let title: String
     let save: @MainActor (String) async -> HerdrAppSharedStore.SubmitOutcome
 
-    private let original: String
+    /// The markdown the sheet opened on. State, like the draft, so a redraw with the task's newer text keeps it.
+    @State private var original: String
     @State private var text: String
     @State private var isSaving = false
     @State private var notApplied: String?
@@ -86,7 +85,7 @@ struct SpacesTaskEditorSheet: View {
     ) {
         self.title = title
         self.save = save
-        original = text
+        _original = State(initialValue: text)
         _text = State(initialValue: text)
     }
 
@@ -96,6 +95,7 @@ struct SpacesTaskEditorSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 TaskMarkdownTextView(text: $text)
+                    .disabled(isSaving)
                 if !ignored.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("These lines are not saved:", comment: "Under the task editor: the lines that follow are not part of any task and are dropped on save.")
@@ -184,12 +184,8 @@ struct SpacesSpacePicker: View {
                 pick(space)
                 dismiss()
             } label: {
-                HStack(spacing: 10) {
-                    Tile(tile: space.tile)
-                    Text(verbatim: space.row.name)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
+                SpaceRow(space: space)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

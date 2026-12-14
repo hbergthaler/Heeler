@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// The desktop's tile editor for a space, a task or a launcher entry: letters or an emoji, and a colour, saved
 /// through `save`; a save that was not applied keeps the sheet open.
@@ -11,6 +10,10 @@ struct SpacesTileEditorSheet: View {
 
     @State private var typed: String
     @State private var color: String?
+    /// The tile the sheet opened on, or the one shown when Save last reported a conflict.
+    @State private var opened: HerdrAppShared.Icon?
+    /// Whether the desktop refused the last Save as a conflict; the next Save then starts from the tile shown.
+    @State private var refused = false
     @State private var isSaving = false
     @State private var notApplied: String?
     @Environment(\.dismiss) private var dismiss
@@ -27,6 +30,7 @@ struct SpacesTileEditorSheet: View {
         _typed = State(initialValue: HerdrAppTile.text(icon?.text) ?? "")
         let stored = icon?.color?.lowercased() ?? ""
         _color = State(initialValue: stored.isEmpty ? nil : stored)
+        _opened = State(initialValue: icon)
     }
 
     var body: some View {
@@ -56,7 +60,7 @@ struct SpacesTileEditorSheet: View {
                             color = nil
                         } label: {
                             HStack(spacing: 10) {
-                                swatch(fill(automatic.fill), isPicked: color == nil)
+                                swatch(automatic.fill.color, isPicked: color == nil)
                                 Text("Automatic")
                             }
                         }
@@ -91,11 +95,13 @@ struct SpacesTileEditorSheet: View {
                     }
                 }
             }
+            .disabled(isSaving)
             .navigationTitle(Text("Tile", comment: "Title of the sheet that edits a space's or task's tile: its letters and colour."))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
@@ -105,14 +111,26 @@ struct SpacesTileEditorSheet: View {
                     }
                 }
             }
+            .interactiveDismissDisabled(isSaving)
         }
     }
 
-    private func submit(_ icon: HerdrAppShared.Icon?) {
+    private func submit(_ edited: HerdrAppShared.Icon?) {
+        // A refresh may have read a desktop change of this tile since the sheet opened, and the desktop accepts
+        // any change on the revision read last. Save reports that change as a conflict without sending; after a
+        // conflict the tile shown is the one opened on, so the next Save overwrites on purpose.
+        if icon != opened, !refused {
+            opened = icon
+            notApplied = HerdrAppSharedStore.SubmitOutcome.conflict.notApplied
+            return
+        }
+        opened = icon
+        refused = false
         isSaving = true
         Task {
-            let outcome = await save(icon)
+            let outcome = await save(edited)
             isSaving = false
+            refused = outcome == .conflict
             if let message = outcome.notApplied {
                 notApplied = message
             } else {
@@ -132,10 +150,5 @@ struct SpacesTileEditorSheet: View {
                         .strokeBorder(Color.primary, lineWidth: 2)
                 }
             }
-    }
-
-    private func fill(_ fill: HerdrAppTile.Fill) -> Color {
-        if case .color(let hex) = fill, let color = Color(hex: hex) { return color }
-        return Color(uiColor: .systemGray)
     }
 }

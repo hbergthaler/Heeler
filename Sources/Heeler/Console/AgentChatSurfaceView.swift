@@ -2490,7 +2490,8 @@ struct AgentChatSurfaceView: View {
                 sharedModals.handOffRequest = HandOffRequest(source: agent)
             })
         }
-        actions += AgentDetailHeaderAction.taskTicks(for: agent, console: console, store: herdrAppShared)
+        actions += AgentDetailHeaderAction.taskTicks(
+            for: agent, console: console, store: herdrAppShared, keepingTo: session.corePin)
         let offers = AgentDetailMenuOffers(
             capabilities: console.capabilities(for: agent.hostID), workspaceID: agent.agent.workspaceID,
             removesSavedChat: console.isSavedChat(agent.id))

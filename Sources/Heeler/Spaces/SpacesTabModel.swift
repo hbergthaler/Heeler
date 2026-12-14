@@ -62,13 +62,17 @@ struct SpacesTabModel: Equatable, Sendable {
                 id: id, machine: row.machine, folder: folder ?? "", name: row.name, named: isNamed)
         }
 
-        /// The desktop finds a linked pane by its terminal, so the link stores no pane id.
+        /// The desktop finds a linked pane by its terminal, so the link stores no pane id. The desktop keeps the label
+        /// for every device, so it falls back to a plain literal, not `displayTitle`'s translation (ADR 0041).
         func link(to pane: Pane) -> HerdrAppShared.Pane {
             let terminal = pane.terminal
             let tab = terminal.customTabLabel ?? terminal.tabPosition.map { "tab \($0)" }
+            let title =
+                [terminal.paneLabel, terminal.title, terminal.tabLabel].compactMap { $0 }.first { !$0.isEmpty }
+                ?? "Terminal"
             return HerdrAppShared.Pane(
                 pane: nil, terminal: row.machine.map { "\($0)/\(terminal.terminalID)" } ?? terminal.terminalID,
-                label: [tab, terminal.displayTitle].compactMap { $0 }.joined(separator: " · "))
+                label: [tab, title].compactMap { $0 }.joined(separator: " · "))
         }
     }
 
@@ -88,6 +92,15 @@ struct SpacesTabModel: Equatable, Sendable {
     var tasks: [TaskRow] { sidebar.filter { !$0.links.isEmpty } }
 
     var hasTasks: Bool { !sidebar.isEmpty || !backlog.isEmpty || !done.isEmpty }
+
+    /// Whether the list shows its Tasks section, whose All Tasks row leads to the Backlog's New Task: with tasks,
+    /// and with none once the Home's shared state was read. Before that read a change has nothing to build on.
+    func showsTasks(sharedIsRead: Bool) -> Bool { sharedIsRead || hasTasks }
+
+    /// Whether the list has no row, which No Spaces then stands in for.
+    func isEmpty(sharedIsRead: Bool) -> Bool {
+        !showsTasks(sharedIsRead: sharedIsRead) && pinned.isEmpty && groups.isEmpty
+    }
 
     init(
         workspaces: [Host.ID: [ConsoleWorkspace]], agents: [ConsoleAgent], terminals: [ConsoleTerminal],
@@ -201,10 +214,6 @@ struct SpacesTabModel: Equatable, Sendable {
         (pinned + groups.flatMap(\.spaces)).first { $0.id == id }
     }
 
-    func space(on host: Host.ID, workspace: String) -> Space? {
-        (pinned + groups.flatMap(\.spaces)).first { $0.row.hostID == host && $0.row.workspaceID == workspace }
-    }
-
     /// The desktop's `shownTask()`: the first Tasks row linked to the pane in the space, else to the space.
     func shownTask(in space: String, pane: ConsoleTerminal.ID? = nil) -> TaskRow? {
         let linked = tasks.filter { $0.links.contains { $0.spaceID == space } }
@@ -215,11 +224,13 @@ struct SpacesTabModel: Equatable, Sendable {
     }
 
     /// The space listed right above `id` in its group, standing in for the one the mod pins it after; nil for a
-    /// group's first space and a space in no group.
+    /// group's first space and a space in no group. A space that is not nested skips the worktrees nested above it for
+    /// the nearest row that is not nested either: `after` places it in the stored order, which may list them below it.
     func neighbour(above id: String) -> String? {
         for group in groups {
             guard let at = group.spaces.firstIndex(where: { $0.id == id }) else { continue }
-            return at > 0 ? group.spaces[at - 1].id : nil
+            let isNested = group.spaces[at].row.isNested
+            return group.spaces[..<at].last { isNested || !$0.row.isNested }?.id
         }
         return nil
     }

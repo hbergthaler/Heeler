@@ -230,11 +230,14 @@ import Testing
     // MARK: Editor
 
     @Test func swatchesAreTheEditorsNamesInOrderAndEachResolves() {
-        #expect(HerdrAppTile.swatches.count == 28)
-        #expect(Array(HerdrAppTile.swatches.prefix(3)) == ["teal", "orange", "blue"])
-        #expect(HerdrAppTile.swatches[13] == "navy")
-        #expect(HerdrAppTile.swatches[14] == "ctp-rosewater")
-        #expect(HerdrAppTile.swatches.last == "ctp-lavender")
+        // The desktop's `TILE_COLORS` keys in order, one line per row of the seven-wide grid.
+        #expect(
+            HerdrAppTile.swatches == [
+                "teal", "orange", "blue", "purple", "green", "pink", "red",
+                "yellow", "cyan", "indigo", "gray", "brown", "lime", "navy",
+                "ctp-rosewater", "ctp-flamingo", "ctp-pink", "ctp-mauve", "ctp-red", "ctp-maroon", "ctp-peach",
+                "ctp-yellow", "ctp-green", "ctp-teal", "ctp-sky", "ctp-sapphire", "ctp-blue", "ctp-lavender",
+            ])
         for name in HerdrAppTile.swatches {
             #expect(HerdrAppTile.color(name) != nil, "\(name)")
         }

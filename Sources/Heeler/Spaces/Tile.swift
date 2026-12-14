@@ -15,12 +15,15 @@ struct Tile: View {
             .frame(width: side, height: side)
             .background(
                 RoundedRectangle(cornerRadius: side * 5 / 18)
-                    .fill(isEmoji ? Color.clear : background))
+                    .fill(isEmoji ? Color.clear : tile.fill.color))
             .accessibilityHidden(true)
     }
+}
 
-    private var background: Color {
-        if case .color(let hex) = tile.fill, let color = Color(hex: hex) { return color }
+extension HerdrAppTile.Fill {
+    /// The colour a tile and the tile editor's Automatic swatch draw: system grey when dim or not a readable hex.
+    var color: Color {
+        if case .color(let hex) = self, let color = Color(hex: hex) { return color }
         return Color(uiColor: .systemGray)
     }
 }

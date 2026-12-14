@@ -58,6 +58,18 @@ import Testing
         #expect(tasks[3].links.isEmpty)
     }
 
+    /// Task edits decode only the tasks they change: each task decodes on its own as it does in the list.
+    @Test func eachTaskDecodesAloneAsInTheList() throws {
+        let values = try HerdrAppShared.values(in: ChatFixture.data("herdr-app-shared-v1.json"))
+        guard case .array(let entries)? = values["tasks.v1"]?["tasks"] else {
+            Issue.record("no tasks in the fixture")
+            return
+        }
+        let alone = entries.map(HerdrAppShared.task)
+        #expect(alone.map { $0?.id } == ["t1", "t2", "t3", "t4", nil])
+        #expect(alone.compactMap { $0 } == HerdrAppShared(values: values).tasks)
+    }
+
     @Test func spacePins() throws {
         let pins = try Self.fixture().spacePins
         #expect(pins.order == ["sp2a", "spark/sp9c"])

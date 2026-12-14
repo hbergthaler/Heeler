@@ -27,6 +27,27 @@ import os
         }
     }
 
+    /// The home's desktop app, which applies a change sent on its key's
+    /// current revision and refuses one sent on another, as `heeler-bridge` does.
+    @MainActor
+    private final class Desktop {
+        var values: [String: JSONValue]
+        var running = false
+        var sent: [HerdrAppBridge.Change] = []
+
+        init(values: [String: JSONValue]) {
+            self.values = values
+        }
+
+        func receive(_ change: HerdrAppBridge.Change) -> HerdrAppBridge.Reply {
+            sent.append(change)
+            let key = change.operation.key
+            guard change.base == HerdrAppShared(values: values).revisions[key] else { return .conflict }
+            values[key] = change.operation.value
+            return .applied(revision: HerdrAppShared(values: values).revisions[key] ?? "")
+        }
+    }
+
     private struct Failure: Error {}
 
     private static let mac = Host(name: "Mac", address: "mac.local", username: "dev", serverKind: .herdrCore)
@@ -332,6 +353,178 @@ import os
         await second.value
         #expect(box.reads == [Self.mac.id, Self.spark.id])
         #expect(store.shared == HerdrAppShared(values: Self.pins))
+    }
+
+    /// A change kept on the device goes out as the home is refreshed, and the
+    /// home is read again before the next change is sent: a change made while
+    /// that read runs waits for it, so it goes out on the revision the queued
+    /// change made and the desktop does not refuse it as changed there.
+    @Test func aChangeMadeWhileARefreshReadsBackItsReplayIsSentOnThatRead() async {
+        let pinB = HerdrAppBridge.Operation(
+            op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string("b")]),
+            value: .array([.string("a"), .string("b")]))
+        let pinC = HerdrAppBridge.Operation(
+            op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string("c")]),
+            value: .array([.string("a"), .string("b"), .string("c")]))
+        let box = Box(hosts: [Self.mac])
+        let desktop = Desktop(values: ["launcher.pins": .array([.string("a")])])
+        let store = HerdrAppSharedStore(
+            hosts: { box.hosts }, isReachable: { box.reachable.contains($0) },
+            read: { id in
+                box.reads.append(id)
+                let values = desktop.values
+                // A refresh reads before it replays: only a read after a change went out is held.
+                if box.holdsRead, !desktop.sent.isEmpty {
+                    box.holdsRead = false
+                    await withCheckedContinuation { box.heldRead = $0 }
+                }
+                return values
+            },
+            desktopAppIsRunning: { _ in desktop.running },
+            send: { _, change in desktop.receive(change) })
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(await store.submit(pinB) == .queued)
+
+        // The desktop app answers again, and the read after B goes out is held.
+        desktop.running = true
+        box.holdsRead = true
+        let refresh = Task { await store.refresh() }
+        while box.heldRead == nil { await Task.yield() }
+        let submit = Task { await store.submit(pinC) }
+        for _ in 0..<10 { await Task.yield() }
+        // C is not sent on the read from before B.
+        #expect(desktop.sent.map(\.operation) == [pinB])
+        box.heldRead?.resume()
+        await refresh.value
+
+        #expect(await submit.value == .applied)
+        #expect(store.conflicts.isEmpty)
+        #expect(desktop.sent.map(\.operation) == [pinB, pinC])
+        #expect(store.shared?.launcherPins == ["a", "b", "c"])
+    }
+
+    /// A change made while an older one waits on the device goes out after it:
+    /// when the older one's send throws, the newer one is not sent and stays
+    /// waiting behind it, queued and not failed.
+    @Test func aChangeBehindAPendingOneWhoseSendThrowsStaysQueued() async {
+        let pinB = HerdrAppBridge.Operation(
+            op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string("b")]),
+            value: .array([.string("a"), .string("b")]))
+        let color = HerdrAppBridge.Operation(
+            op: "space.color", key: "space.colors", args: .object(["space": .string("sp1")]),
+            value: .object(["sp1": .string("ansi2")]))
+        let desktop = Desktop(values: ["launcher.pins": .array([.string("a")])])
+        let store = HerdrAppSharedStore(
+            hosts: { [Self.mac] }, isReachable: { _ in true },
+            read: { _ in desktop.values },
+            desktopAppIsRunning: { _ in desktop.running },
+            send: { _, change in
+                desktop.sent.append(change)
+                throw Failure()
+            })
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+        #expect(await store.submit(pinB) == .queued)
+
+        // The desktop app answers again, and sending B to it throws.
+        desktop.running = true
+        #expect(await store.submit(color) == .queued)
+
+        #expect(desktop.sent.map(\.operation) == [pinB])
+        #expect(store.pending.map(\.operation) == [pinB, color])
+    }
+
+    /// Dismiss in another window takes a refused change off the list while the
+    /// home is read again after its send, so the change is in neither list then:
+    /// the submit still reports it refused, and the editor keeps its draft
+    /// instead of closing as if it was saved.
+    @Test func aConflictDismissedWhileTheHomeIsReadAgainIsStillReported() async {
+        let pinB = HerdrAppBridge.Operation(
+            op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string("b")]),
+            value: .array([.string("a"), .string("b")]))
+        let box = Box(hosts: [Self.mac])
+        let desktop = Desktop(values: ["launcher.pins": .array([.string("a")])])
+        desktop.running = true
+        let store = HerdrAppSharedStore(
+            hosts: { box.hosts }, isReachable: { box.reachable.contains($0) },
+            read: { id in
+                box.reads.append(id)
+                let values = desktop.values
+                // Only the read after a change went out is held.
+                if box.holdsRead, !desktop.sent.isEmpty {
+                    box.holdsRead = false
+                    await withCheckedContinuation { box.heldRead = $0 }
+                }
+                return values
+            },
+            desktopAppIsRunning: { _ in desktop.running },
+            send: { _, change in desktop.receive(change) })
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+
+        // The desktop app pins another launcher first, so it refuses B.
+        desktop.values["launcher.pins"] = .array([.string("a"), .string("x")])
+        box.holdsRead = true
+        let submit = Task { await store.submit(pinB) }
+        while box.heldRead == nil { await Task.yield() }
+        #expect(store.conflicts.map(\.operation) == [pinB])
+        // Dismiss, as the Spaces list does it.
+        for conflict in store.conflicts { store.discard(conflict.id) }
+        box.heldRead?.resume()
+
+        #expect(await submit.value == .conflict)
+        #expect(store.conflicts.isEmpty)
+        #expect(store.pending.isEmpty)
+        #expect(desktop.sent.map(\.operation) == [pinB])
+        #expect(store.shared?.launcherPins == ["a", "x"])
+    }
+
+    /// A change made while the home is read back after the change before it is made in its own turn, of the value
+    /// that read shows: while it waits on the device, the change before it still shows as made, not undone.
+    @Test func aChangeMadeWhileTheHomeIsReadBackIsMadeOnTheChangeBeforeIt() async {
+        func pin(_ key: String) -> (JSONValue) -> HerdrAppBridge.Operation? {
+            { value in
+                guard case .array(let keys) = value else { return nil }
+                return HerdrAppBridge.Operation(
+                    op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string(key)]),
+                    value: .array(keys + [.string(key)]))
+            }
+        }
+        let box = Box(hosts: [Self.mac])
+        let desktop = Desktop(values: ["launcher.pins": .array([.string("a")])])
+        desktop.running = true
+        let store = HerdrAppSharedStore(
+            hosts: { box.hosts }, isReachable: { box.reachable.contains($0) },
+            read: { id in
+                box.reads.append(id)
+                let values = desktop.values
+                // Only the read after a change went out is held.
+                if box.holdsRead, !desktop.sent.isEmpty {
+                    box.holdsRead = false
+                    await withCheckedContinuation { box.heldRead = $0 }
+                }
+                return values
+            },
+            desktopAppIsRunning: { _ in desktop.running },
+            send: { _, change in desktop.receive(change) })
+        store.desktopAppsAnswered(on: [Self.mac.id])
+        await store.refresh()
+
+        // B is applied and the read after it is held. C is made meanwhile, and the desktop app stops answering.
+        box.holdsRead = true
+        let first = Task { await store.change("launcher.pins", pin("b")) }
+        while box.heldRead == nil { await Task.yield() }
+        let second = Task { await store.change("launcher.pins", pin("c")) }
+        for _ in 0..<10 { await Task.yield() }
+        desktop.running = false
+        box.heldRead?.resume()
+
+        #expect(await first.value == .applied)
+        #expect(await second.value == .queued)
+        #expect(desktop.sent.map(\.operation.args) == [.object(["key": .string("b")])])
+        #expect(store.pending.map(\.operation.value) == [.array([.string("a"), .string("b"), .string("c")])])
+        #expect(store.shared?.launcherPins == ["a", "b", "c"])
     }
 
     @Test func aNewStoreShowsTheLastResultUntilTheHomeChanges() async throws {

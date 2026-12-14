@@ -48,6 +48,7 @@ COMMANDS: list[tuple[str, list[str]]] = [
     ("test-check-localizations", [PY, "scripts/test-check-localizations.py"]),
     ("check-localizations", [PY, "scripts/check-localizations.py"]),
     ("adhoc-host", ["sh", "-c", "node --test adhoc-host/test/*.test.mjs"]),
+    ("heeler-bridge", ["node", "--test", "integrations/herdr-app/heeler-bridge/ops.test.js"]),
     ("test-herdr-core-lab-check", [PY, "scripts/test-herdr-core-lab-check.py"]),
     ("test-herdr-core-capture", [PY, "scripts/test-herdr-core-capture.py"]),
     ("test-amp-chat", ["node", "--test", "scripts/test-amp-chat.mjs"]),

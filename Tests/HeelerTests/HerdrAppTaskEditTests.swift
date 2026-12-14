@@ -72,7 +72,7 @@ import Testing
 
     /// Applies the change and answers what was sent.
     private func apply(
-        _ store: HerdrAppSharedStore, _ box: Box, _ build: (JSONValue) -> HerdrAppBridge.Operation?
+        _ store: HerdrAppSharedStore, _ box: Box, _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?
     ) async -> (op: String?, args: JSONValue?) {
         let count = box.sent.count
         #expect(await store.change(HerdrAppTaskEdit.key, build) == .applied)
@@ -92,6 +92,18 @@ import Testing
         store.shared?.tasks.map(\.id)
     }
 
+    /// The Spaces tab's model of the store's tasks, with w1 and w2 open on the Mac.
+    private func model(_ store: HerdrAppSharedStore) throws -> SpacesTabModel {
+        let mac = Self.host.id
+        let spaces = [Self.w1, Self.w2].enumerated().map { order, space in
+            ConsoleWorkspace(id: HerdrCoreOrganization.spaceWorkspaceID(space.id), label: space.name, order: order)
+        }
+        return SpacesTabModel(
+            workspaces: [mac: spaces], agents: [], terminals: [], namedSpaces: [:], spaceFolders: [:],
+            shared: try #require(store.shared),
+            machines: HerdrAppMachines(home: mac, machines: [], hosts: [], overrides: [:]), readyHosts: [mac])
+    }
+
     @Test func aNewTaskInASpaceGoesLastInTheSidebarLinkedToIt() async {
         let (store, box) = await store()
 
@@ -100,7 +112,7 @@ import Testing
         }
 
         #expect(sent.op == "task.upsert")
-        #expect(sent.args == Self.json(##"{"ids":[],"markdown":"# New one\n","space":"w2","section":"sidebar"}"##))
+        #expect(sent.args == Self.json(##"{"ids":[],"newIds":["n1"],"markdown":"# New one\n","space":"w2","section":"sidebar"}"##))
         #expect(ids(store) == ["t1", "t2", "t3", "n1"])
         let made = task(store, "n1")
         #expect(made?.title == "New one")
@@ -116,7 +128,7 @@ import Testing
             HerdrAppTaskEdit.upsert([], markdown: "# Soon\n", space: nil, section: .backlog, newID: { "n1" }, in: $0)
         }
 
-        #expect(sent.args == Self.json(##"{"ids":[],"markdown":"# Soon\n","space":null,"section":"backlog"}"##))
+        #expect(sent.args == Self.json(##"{"ids":[],"newIds":["n1"],"markdown":"# Soon\n","space":null,"section":"backlog"}"##))
         #expect(ids(store) == ["t1", "n1", "t2", "t3"])
         #expect(task(store, "n1")?.section == .backlog)
         #expect(task(store, "n1")?.links == [])
@@ -124,17 +136,17 @@ import Testing
 
     @Test func anEditChangesTheTaskAndAddsItsExtraBlocks() async throws {
         let (store, box) = await store()
-        let markdown = "# Bridge 2\n\nThe mod\n\n- [ ] open one edited\n- [ ] added\n\n# Extra\n"
+        let markdown = "# Bridge 2\n\nThe mod, edited\n\n- [ ] open one edited\n- [ ] added\n\n# Extra\n"
 
         let sent = await apply(store, box) {
             HerdrAppTaskEdit.upsert(
                 ["t1"], markdown: markdown, space: Self.w1, section: .sidebar, newID: { "n1" }, in: $0)
         }
 
-        #expect(sent.args == Self.json(##"{"ids":["t1"],"markdown":"# Bridge 2\n\nThe mod\n\n- [ ] open one edited\n- [ ] added\n\n# Extra\n","space":"w1","section":"sidebar"}"##))
+        #expect(sent.args == Self.json(##"{"ids":["t1"],"newIds":["n1"],"markdown":"# Bridge 2\n\nThe mod, edited\n\n- [ ] open one edited\n- [ ] added\n\n# Extra\n","space":"w1","section":"sidebar"}"##))
         let edited = task(store, "t1")
         #expect(edited?.title == "Bridge 2")
-        #expect(edited?.note == "The mod")
+        #expect(edited?.note == "The mod, edited")
         #expect(
             edited?.subtasks == [
                 .init(text: "open one edited", done: false), .init(text: "done one", done: true),
@@ -195,6 +207,10 @@ import Testing
         #expect(task(store, "t2")?.section == .sidebar)
 
         #expect(HerdrAppTaskEdit.move("t3", to: .backlog, in: try value(store)) == nil)
+
+        // Back to the Backlog, t2 goes before t1, now the first open Backlog task.
+        _ = await apply(store, box) { HerdrAppTaskEdit.move("t2", to: .backlog, in: $0) }
+        #expect(ids(store) == ["t2", "t1", "t3"])
     }
 
     @Test func aTaskIsReorderedOntoAnother() async {
@@ -229,6 +245,7 @@ import Testing
 
         let value = try value(store)
         #expect(HerdrAppTaskEdit.unlink("t1", link: 0, in: value) == nil)
+        #expect(HerdrAppTaskEdit.unlink("t3", link: 0, in: value) == nil)
         #expect(HerdrAppTaskEdit.unlink("t2", link: 9, in: value) == nil)
     }
 
@@ -244,6 +261,28 @@ import Testing
         let cleared = await apply(store, box) { HerdrAppTaskEdit.setPane("t1", link: 1, to: nil, in: $0) }
         #expect(cleared.args == Self.json(#"{"id":"t1","index":1,"pane":null}"#))
         #expect(task(store, "t1")?.links == [Self.link(Self.w1), Self.link(Self.w3)])
+    }
+
+    /// The pane picker knows its link by its place. A refresh that reads the desktop removing a link before it
+    /// gives that place to the next space's link, so a pane is chosen only while the link there points at the
+    /// space the picker opened on.
+    @Test func aPaneIsChosenOnlyForTheLinkThePickerOpenedOn() async throws {
+        let (store, box) = await store()
+        _ = await apply(store, box) { HerdrAppTaskEdit.link("t2", to: Self.w1, in: $0) }
+        _ = await apply(store, box) { HerdrAppTaskEdit.link("t2", to: Self.w2, in: $0) }
+        let opened = try #require(try model(store).task("t2"))
+        #expect(opened.links.map(\.spaceID) == ["w1", "w2"])
+        #expect(opened.hasLink(at: 0, to: "w1"))
+
+        // While the picker is open on w1's link, the desktop removes that link and a refresh reads it.
+        box.values[HerdrAppTaskEdit.key] = try #require(HerdrAppTaskEdit.unlink("t2", link: 0, in: try value(store))).value
+        await store.refresh()
+
+        let refreshed = try #require(try model(store).task("t2"))
+        #expect(refreshed.links.map(\.spaceID) == ["w2"])
+        #expect(!refreshed.hasLink(at: 0, to: "w1"))
+        #expect(refreshed.hasLink(at: 0, to: "w2"))
+        #expect(!refreshed.hasLink(at: 1, to: "w2"))
     }
 
     @Test func aTaskIsDeleted() async {
@@ -307,5 +346,35 @@ import Testing
         #expect(await store.change(HerdrAppTaskEdit.key) { _ in nil } == .failed)
         #expect(store.pending.count == 2)
         #expect(box.sent.isEmpty)
+    }
+
+    /// A change is sent as it was queued, so a new task's id goes with it: the
+    /// desktop makes the task under that id, and the edit queued after it, made
+    /// on the task the device shows, finds the task there.
+    @Test func aTaskAddedWhileTheAppIsNotRunningIsEditedUnderTheIDItWasSentWith() async {
+        let (store, box) = await store()
+        box.running = false
+
+        #expect(
+            await store.change(HerdrAppTaskEdit.key) {
+                HerdrAppTaskEdit.upsert(
+                    [], markdown: "# A\n", space: Self.w2, section: .sidebar, newID: { "n1" }, in: $0)
+            } == .queued)
+        #expect(
+            await store.change(HerdrAppTaskEdit.key) {
+                HerdrAppTaskEdit.upsert(["n1"], markdown: "# B\n", space: Self.w2, section: .sidebar, in: $0)
+            } == .queued)
+        #expect(task(store, "n1")?.title == "B")
+
+        box.running = true
+        await store.refresh()
+
+        #expect(store.pending.isEmpty)
+        #expect(
+            box.sent.map(\.operation.args) == [
+                Self.json(##"{"ids":[],"newIds":["n1"],"markdown":"# A\n","space":"w2","section":"sidebar"}"##),
+                Self.json(##"{"ids":["n1"],"newIds":[],"markdown":"# B\n","space":"w2","section":"sidebar"}"##),
+            ])
+        #expect(task(store, "n1")?.title == "B")
     }
 }

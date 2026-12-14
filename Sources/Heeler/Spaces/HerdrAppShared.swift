@@ -157,7 +157,8 @@ struct HerdrAppShared: Equatable, Sendable {
 
     // MARK: Fields
 
-    private static func task(_ value: JSONValue) -> Task? {
+    /// One entry of `tasks.v1`'s `tasks`, nil without a string `id`; task edits decode only the tasks they change.
+    static func task(_ value: JSONValue) -> Task? {
         guard let id = value["id"]?.stringValue else { return nil }
         let links: [Link]
         if case .array(let entries)? = value["links"] {

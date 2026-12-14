@@ -15,15 +15,16 @@ enum HerdrAppTaskEdit {
 
     private typealias Entry = [String: JSONValue]
 
+    /// The new tasks' ids go in `newIds`, which the desktop keeps: a change is sent as it
+    /// was queued, so a change queued after this one finds them under the ids shown here.
     static func upsert(
         _ ids: [String], markdown: String, space: Space?, section: HerdrAppShared.Section,
         newID: () -> String = { UUID().uuidString.lowercased() }, in value: JSONValue
     ) -> HerdrAppBridge.Operation? {
         var list = tasks(in: value)
-        let decoded = HerdrAppShared(values: [key: tasksValue(list)]).tasks
         var old: [HerdrAppShared.Task] = []
         for id in ids {
-            guard let task = decoded.first(where: { $0.id == id }) else { return nil }
+            guard let i = index(of: id, in: list), let task = HerdrAppShared.task(.object(list[i])) else { return nil }
             old.append(task)
         }
         let edit = HerdrAppTaskMarkdown.edit(markdown, of: old)
@@ -36,9 +37,10 @@ enum HerdrAppTaskEdit {
         }
         let isSidebar = space != nil && section != .backlog
         let links: [JSONValue] = space.map { [.object(["link": link($0), "pane": .null])] } ?? []
-        let made: [Entry] = edit.added.map { block in
+        let newIDs = edit.added.map { _ in newID() }
+        let made: [Entry] = zip(newIDs, edit.added).map { id, block in
             [
-                "id": .string(newID()), "title": .string(block.title), "note": .string(block.note),
+                "id": .string(id), "title": .string(block.title), "note": .string(block.note),
                 "subtasks": subtasks(block.subtasks), "icon": .null, "done": .bool(false), "doneAt": .null,
                 "section": .string(isSidebar ? "sidebar" : "backlog"), "links": .array(links),
             ]
@@ -48,7 +50,8 @@ enum HerdrAppTaskEdit {
         return operation(
             "task.upsert",
             [
-                "ids": .array(ids.map(JSONValue.string)), "markdown": .string(markdown),
+                "ids": .array(ids.map(JSONValue.string)), "newIds": .array(newIDs.map(JSONValue.string)),
+                "markdown": .string(markdown),
                 "space": space.map { .string($0.id) } ?? .null,
                 "section": .string(section == .backlog ? "backlog" : "sidebar"),
             ], list)
@@ -109,8 +112,8 @@ enum HerdrAppTaskEdit {
         guard let i = Self.index(of: id, in: list) else { return nil }
         var all = links(of: list[i])
         guard all.indices.contains(index) else { return nil }
-        let isOpenSidebar = list[i]["done"] != .bool(true) && list[i]["section"] != .string("backlog")
-        if isOpenSidebar, all.count == 1 { return nil }
+        let isSidebar = list[i]["section"] != .string("backlog")
+        if isSidebar, all.count == 1 { return nil }
         all.remove(at: index)
         list[i]["links"] = .array(all)
         return operation("task.unlink", ["id": .string(id), "index": .number(Double(index))], list)

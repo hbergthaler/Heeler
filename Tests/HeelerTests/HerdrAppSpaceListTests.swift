@@ -106,6 +106,19 @@ import Testing
         #expect(try ids(#"{"space.pins":{"order":["spp"],"after":{"spp":null}}}"#) == ["spc", "spa", "spb"])
     }
 
+    @Test func spacesUnpinnedTogetherEndWhereTheDesktopPutsThem() throws {
+        func ids(_ document: [String], after: String) throws -> [String] {
+            let spaces = document.enumerated().map { order, id in Self.space(id, id, order: order) }
+            let json = #"{"space.pins":{"order":[],"after":\#(after)}}"#
+            return Self.ids(try Self.list([Self.home: spaces], shared: json).groups.first)
+        }
+        // b goes back below c after a went below b, so a follows it there: the desktop moves its spaces again until
+        // they hold still.
+        #expect(try ids(["spa", "spb", "spc"], after: #"{"spa":"spb","spb":"spc"}"#) == ["spc", "spb", "spa"])
+        // The same chain, read from its other end, ends the same way.
+        #expect(try ids(["spc", "spb", "spa"], after: #"{"spc":"spb","spb":"spa"}"#) == ["spa", "spb", "spc"])
+    }
+
     @Test func aWorktreeStillNestsUnderItsCheckoutAfterTheMove() throws {
         let list = try Self.list(
             [

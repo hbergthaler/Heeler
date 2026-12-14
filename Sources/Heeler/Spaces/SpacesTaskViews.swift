@@ -223,13 +223,17 @@ struct TaskDetailView: View {
     let task: SpacesTabModel.TaskRow
     let model: SpacesTabModel
     let open: (ConsoleTerminal) -> Void
+    /// Why a change was not applied. `SpacesDestinationView` holds and shows it, because a delete hides the task,
+    /// and this view with it, before its reply arrives.
+    @Binding var notice: String?
 
     @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
     @Environment(\.dismiss) private var dismiss
     @State private var showsDone = false
     @State private var sheet: Sheet?
     @State private var confirmsDelete = false
-    @State private var notice: String?
+    /// The markdown the Edit sheet opened on, or the task's current text after a conflict on Save.
+    @State private var opened = ""
 
     var body: some View {
         List {
@@ -288,9 +292,12 @@ struct TaskDetailView: View {
         .navigationTitle(task.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let store, store.shared?.tasks.contains(where: { $0.id == task.id }) == true {
+            if store != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Edit") { sheet = .editor }
+                    Button("Edit") {
+                        opened = shownMarkdown ?? ""
+                        sheet = .editor
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     moreMenu
@@ -315,6 +322,10 @@ struct TaskDetailView: View {
                 }
             case .pane(let link, let space):
                 SpacesPanePicker(space: space) { pane in
+                    guard task.hasLink(at: link, to: space.id) else {
+                        notice = HerdrAppSharedStore.SubmitOutcome.conflict.notApplied
+                        return
+                    }
                     change { HerdrAppTaskEdit.setPane(task.id, link: link, to: space.link(to: pane), in: $0) }
                 }
             }
@@ -327,7 +338,6 @@ struct TaskDetailView: View {
                 change({ HerdrAppTaskEdit.delete(task.id, in: $0) }) { dismiss() }
             }
         }
-        .taskChangeNotice($notice)
     }
 
     private var moreMenu: some View {
@@ -377,18 +387,32 @@ struct TaskDetailView: View {
         Button("Remove Link", systemImage: "minus.circle", role: .destructive) {
             change { HerdrAppTaskEdit.unlink(task.id, link: link.id, in: $0) }
         }
-        .disabled(task.links.count == 1 && !task.isDone && task.section == .sidebar)
+        .disabled(task.links.count == 1 && task.section == .sidebar)
+    }
+
+    /// The task's markdown as the store shows it now.
+    private var shownMarkdown: String? {
+        store?.shared?.tasks.first(where: { $0.id == task.id }).map { HerdrAppTaskMarkdown.text(of: [$0]) }
     }
 
     @ViewBuilder
     private var editor: some View {
-        if let store, let shown = store.shared?.tasks.first(where: { $0.id == task.id }) {
+        if let store, shownMarkdown != nil {
             let space = task.links.first.flatMap { $0.state == .open ? $0.spaceID : nil }.flatMap(model.space)?.link
-            SpacesTaskEditorSheet(title: String(localized: "Edit Task"), text: HerdrAppTaskMarkdown.text(of: [shown])) {
-                markdown in
-                await store.change(HerdrAppTaskEdit.key) {
+            SpacesTaskEditorSheet(title: String(localized: "Edit Task"), text: opened) { markdown in
+                // A refresh may have read a desktop edit of the task since the sheet opened, and the
+                // desktop accepts any change on the revision read last. Save reports that edit as a
+                // conflict without sending; after a conflict the current text is the one opened on,
+                // so the next Save overwrites on purpose.
+                if let shown = shownMarkdown, shown != opened {
+                    opened = shown
+                    return .conflict
+                }
+                let outcome = await store.change(HerdrAppTaskEdit.key) {
                     HerdrAppTaskEdit.upsert([task.id], markdown: markdown, space: space, section: task.section, in: $0)
                 }
+                if outcome == .conflict, let shown = shownMarkdown { opened = shown }
+                return outcome
             }
         }
     }
@@ -419,12 +443,24 @@ struct TaskDetailView: View {
     }
 }
 
+extension SpacesTabModel.TaskRow {
+    /// Whether its link at `index` points at the open space `space`. A sheet knows its link by its place, which a
+    /// refresh that read the desktop removing a link before it gives to the next space's link.
+    func hasLink(at index: Int, to space: String) -> Bool {
+        links.indices.contains(index) && links[index].spaceID == space
+    }
+}
+
 /// What a Spaces destination shows: a space, a task, or All Tasks.
 struct SpacesDestinationView: View {
     let destination: SpacesDestination
     let model: SpacesTabModel
     let open: (ConsoleTerminal) -> Void
     let showAgents: (HerdrAppSpaceList.Row) -> Void
+
+    /// Why a task page's change was not applied. This view stays while a delete hides the task, so the notice of a
+    /// delete the desktop app did not apply still shows when the task comes back.
+    @State private var notice: String?
 
     var body: some View {
         switch destination {
@@ -435,11 +471,14 @@ struct SpacesDestinationView: View {
                 SpacesEmptyDetail()
             }
         case .task(let id):
-            if let task = model.task(id) {
-                TaskDetailView(task: task, model: model, open: open)
-            } else {
-                SpacesEmptyDetail()
+            Group {
+                if let task = model.task(id) {
+                    TaskDetailView(task: task, model: model, open: open, notice: $notice)
+                } else {
+                    SpacesEmptyDetail()
+                }
             }
+            .taskChangeNotice($notice)
         case .tasks:
             TaskListView(model: model, open: open)
         }

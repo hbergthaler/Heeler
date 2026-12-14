@@ -49,7 +49,8 @@ import Testing
 
     /// Applies the change and answers what was sent.
     private func apply(
-        _ store: HerdrAppSharedStore, _ box: Box, _ key: String, _ build: (JSONValue) -> HerdrAppBridge.Operation?
+        _ store: HerdrAppSharedStore, _ box: Box, _ key: String,
+        _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?
     ) async -> (op: String?, args: JSONValue?) {
         let count = box.sent.count
         #expect(await store.change(key, build) == .applied)
@@ -113,6 +114,10 @@ import Testing
 
         #expect(HerdrAppSpaceEdit.reorder("w1", onto: "w3", in: three)?.value["order"] == Self.json(#"["w2","w3","w1"]"#))
         #expect(await store.change(HerdrAppSpaceEdit.pinsKey) { HerdrAppSpaceEdit.reorder("w9", onto: "w1", in: $0) } == .failed)
+
+        // A pin listed twice, as a hand-edited shared.json can hold it, goes where ops.js's splice puts it.
+        let repeated = Self.json(#"{"order":["w1","w1","w2"],"after":{}}"#)
+        #expect(HerdrAppSpaceEdit.reorder("w1", onto: "w2", in: repeated)?.value["order"] == Self.json(#"["w2","w1"]"#))
     }
 
     @Test func aSpacesIconIsSetWithItsMachineAndRemoved() async {

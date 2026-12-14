@@ -122,7 +122,11 @@ import Testing
 @MainActor
 @Suite struct HerdrAppBridgeQueueTests {
     private enum Answer {
-        /// Installs the change's value and replies with its revision.
+        /// Applies the change, a `launcher.pin` to the pins the desktop has as
+        /// the bridge does and any other by installing its value, and replies
+        /// with `desktop-<sends so far>`, a revision no hash the device computes
+        /// matches, as when the desktop stores what the device cannot predict,
+        /// such as a done time.
         case apply
         case conflict
         case fail
@@ -141,6 +145,13 @@ import Testing
         var sent: [HerdrAppBridge.Change] = []
         /// Answers in order; past them every send times out.
         var answers: [Answer] = []
+        /// Parks the next send, as a desktop app whose bridge mod does not
+        /// answer keeps it waiting out its 10 s, then answers it as above.
+        var holdsSend = false
+        var heldSend: CheckedContinuation<Void, Never>?
+        /// Runs inside the next send before it answers, as something the user
+        /// does while a change is on its way.
+        var duringNextSend: (@MainActor () -> Void)?
 
         static let initial: [String: JSONValue] = [
             "launcher.pins": .array([.string("a")]), "space.colors": .object(["sp1": .string("ansi1")]),
@@ -161,18 +172,35 @@ import Testing
             return values
         }
 
-        func send(_ change: HerdrAppBridge.Change) throws -> HerdrAppBridge.Reply {
+        func send(_ change: HerdrAppBridge.Change) async throws -> HerdrAppBridge.Reply {
             sent.append(change)
+            if holdsSend {
+                holdsSend = false
+                await withCheckedContinuation { heldSend = $0 }
+            }
+            if let hook = duringNextSend {
+                duringNextSend = nil
+                hook()
+            }
             guard !answers.isEmpty else { throw HerdrAppBridge.TimedOut() }
             switch answers.removeFirst() {
             case .apply:
-                values[change.operation.key] = change.operation.value
-                return .applied(revision: HerdrAppShared(values: values).revisions[change.operation.key] ?? "")
+                values[change.operation.key] = applied(change.operation)
+                return .applied(revision: "desktop-\(sent.count)")
             case .conflict:
                 return .conflict
             case .fail:
                 throw Failure()
             }
+        }
+
+        /// A `launcher.pin` adds its key to the pins the desktop has, as `ops.js`
+        /// does, whatever list the device sent as the copy to show.
+        private func applied(_ operation: HerdrAppBridge.Operation) -> JSONValue {
+            guard operation.op == "launcher.pin", let key = operation.args["key"],
+                case .array(let pins)? = values[operation.key]
+            else { return operation.value }
+            return .array(pins.contains(key) ? pins : pins + [key])
         }
     }
 
@@ -206,7 +234,7 @@ import Testing
             isReachable: { box.reachable.contains($0) },
             read: { _ in await box.read() },
             desktopAppIsRunning: { _ in box.running },
-            send: { _, change in try box.send(change) })
+            send: { _, change in try await box.send(change) })
         if let first = box.hosts.first { store.desktopAppsAnswered(on: [first.id]) }
         await store.refresh()
         return store
@@ -301,11 +329,43 @@ import Testing
         await store.refresh()
 
         #expect(box.sent.map(\.id) == queued.map(\.id))
-        let afterB = revision("launcher.pins", of: ["launcher.pins": Self.pinB.value])
-        #expect(box.sent.map(\.base) == [revision("launcher.pins"), afterB, revision("space.colors")])
-        #expect(box.reads == reads + 1)
+        // C goes out on the revision B's reply named, not on a hash of B's value.
+        #expect(box.sent.map(\.base) == [revision("launcher.pins"), "desktop-1", revision("space.colors")])
+        // Read before the replay, and again after it got its replies.
+        #expect(box.reads == reads + 2)
         #expect(store.pending.isEmpty)
         #expect(store.shared?.launcherPins == ["a", "b", "c"])
+    }
+
+    /// A desktop app that runs while its bridge mod does not answer keeps each
+    /// send waiting out its 10 s: a refresh reads the home before it sends what
+    /// is pending, so the list shows what changed on the desktop at once, and
+    /// the unanswered change stays pending.
+    @Test func aRefreshReadsTheHomeBeforeItWaitsForTheAppToAnswer() async {
+        let box = Box(hosts: [Self.mac])
+        let store = await store(box)
+        _ = await store.submit(Self.pinB)
+        let queued = store.pending
+        // The desktop app runs again with its bridge mod silent, and a space
+        // was recolored on the desktop meanwhile.
+        box.running = true
+        box.holdsSend = true
+        box.values["space.colors"] = .object(["sp1": .string("ansi3")])
+        let reads = box.reads
+
+        let refresh = Task { await store.refresh() }
+        while box.heldSend == nil { await Task.yield() }
+
+        #expect(box.reads == reads + 1)
+        #expect(store.shared?.spaceColors == ["sp1": "ansi3"])
+        box.heldSend?.resume()
+        await refresh.value
+
+        #expect(box.sent.map(\.id) == queued.map(\.id))
+        #expect(store.pending == queued)
+        #expect(box.reads == reads + 1)
+        #expect(store.shared?.launcherPins == ["a", "b"])
+        #expect(store.shared?.spaceColors == ["sp1": "ansi3"])
     }
 
     @Test func aSendFailingMidReplayKeepsItAndTheRestPending() async {
@@ -322,10 +382,10 @@ import Testing
 
         #expect(box.sent.count == 2)
         #expect(store.pending.map(\.id) == queued.dropFirst().map(\.id))
-        #expect(store.pending.first?.base == revision("launcher.pins", of: ["launcher.pins": Self.pinB.value]))
+        #expect(store.pending.first?.base == "desktop-1")
     }
 
-    @Test func aConflictDropsItsValuesAndIsListedForRetryOrDiscard() async {
+    @Test func aConflictDropsItsValuesAndIsListedForRetryOrDiscard() async throws {
         let box = Box(hosts: [Self.mac])
         let store = await store(box)
         _ = await store.submit(Self.pinB)
@@ -355,9 +415,38 @@ import Testing
         box.answers = [.apply]
         #expect(await store.retry(queued[0].id) == .applied)
         #expect(store.conflicts.isEmpty)
-        #expect(box.sent.last?.operation == Self.pinB)
+        // The pin goes out again with the list as read now as its copy to show,
+        // not the list it was made on.
+        #expect(
+            box.sent.last?.operation
+                == .init(op: Self.pinB.op, key: Self.pinB.key, args: Self.pinB.args, value: .array([.string("x")])))
         #expect(box.sent.last?.id != queued[0].id)
         #expect(box.sent.last?.base == revision("launcher.pins", of: ["launcher.pins": .array([.string("x")])]))
+
+        // Refused again, the desktop changes the list to `y` and its app stops
+        // answering. A pin of `d` made here meanwhile and the retried pin wait:
+        // the list shows the desktop's with `d`, also after a relaunch, never
+        // the list the refused pin was made on, until the pins apply to it.
+        box.answers = [.conflict]
+        #expect(await store.submit(Self.pinC) == .conflict)
+        let refused = try #require(store.conflicts.first)
+        box.values["launcher.pins"] = .array([.string("y")])
+        await store.refresh()
+        box.running = false
+        let pinD = HerdrAppBridge.Operation(
+            op: "launcher.pin", key: "launcher.pins", args: .object(["key": .string("d")]),
+            value: .array([.string("y"), .string("d")]))
+        #expect(await store.submit(pinD) == .queued)
+        #expect(await store.retry(refused.id) == .queued)
+        #expect(store.conflicts.isEmpty)
+        #expect(store.shared?.launcherPins == ["y", "d"])
+        #expect(await self.store(box).shared?.launcherPins == ["y", "d"])
+
+        box.running = true
+        box.answers = [.apply, .apply]
+        await store.refresh()
+        #expect(store.pending.isEmpty)
+        #expect(store.shared?.launcherPins == ["y", "d", "c"])
     }
 
     @Test func aSubmitWhileChangesArePendingSendsThemFirst() async {
@@ -425,5 +514,24 @@ import Testing
         let saved = HerdrAppBridge.QueueFile(url: queueFile).load()
         #expect(saved.count == 3)
         #expect(foreign.allSatisfy { saved.contains($0) })
+    }
+
+    /// The home switched in Settings while a change is on its way: the reply
+    /// still takes that change off the old home's queue, and the replay stops,
+    /// so the rest waits there until that Host is home again.
+    @Test func aHomeSwitchedDuringASendKeepsItsReplyAndStopsTheReplay() async {
+        let box = Box(hosts: [Self.mac, Self.spark])
+        let store = await store(box)
+        _ = await store.submit(Self.pinB)
+        _ = await store.submit(Self.color)
+        box.running = true
+        box.answers = [.apply, .apply]
+        box.duringNextSend = { store.overrideHostID = Self.spark.id }
+
+        await store.refresh()
+
+        #expect(box.sent.map(\.operation) == [Self.pinB])
+        store.overrideHostID = nil
+        #expect(store.pending.map(\.operation) == [Self.color])
     }
 }

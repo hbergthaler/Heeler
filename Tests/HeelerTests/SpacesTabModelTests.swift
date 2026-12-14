@@ -98,6 +98,31 @@ import Testing
         #expect(model.neighbour(above: "sp2c") == nil)
     }
 
+    @Test func aSpacesNeighbourSkipsTheWorktreesNestedAboveIt() throws {
+        // The document lists app, web, api, then app's worktrees feat and fix, which the tab nests under app. `after`
+        // places a space in the document's order, where web follows app, not fix.
+        let workspaces = [
+            Self.home: [
+                Self.space("sp2a", "app", order: 0), Self.space("sp2b", "web", order: 1),
+                Self.space("sp2c", "api", order: 2), Self.space("wt1", "feat", order: 3),
+                Self.space("wt2", "fix", order: 4),
+            ]
+        ]
+        var values = try HerdrAppShared.values(in: Data(#"{"space.worktrees":{"wt1":"app","wt2":"app"}}"#.utf8))
+        let model = Self.model(workspaces, shared: HerdrAppShared(values: values))
+        let shown = ["sp2a", "wt1", "wt2", "sp2b", "sp2c"]
+        #expect(model.groups.first?.spaces.map(\.id) == shown)
+        #expect(model.neighbour(above: "sp2b") == "sp2a")
+        // A worktree still takes the row right above it, so it goes back among its checkout's worktrees in order.
+        #expect(model.neighbour(above: "wt2") == "wt1")
+
+        // Pinned and unpinned while the desktop does not answer, web goes back below app, not below api.
+        let pinned = try #require(HerdrAppSpaceEdit.pin("sp2b", after: model.neighbour(above: "sp2b"), in: .null))
+        let unpinned = try #require(HerdrAppSpaceEdit.unpin("sp2b", in: pinned.value))
+        values[HerdrAppSpaceEdit.pinsKey] = unpinned.value
+        #expect(Self.model(workspaces, shared: HerdrAppShared(values: values)).groups.first?.spaces.map(\.id) == shown)
+    }
+
     @Test func aHomeAloneHasOneUntitledGroup() throws {
         let model = Self.model([Self.home: [Self.space("sp2a", "app", order: 0)]], shared: try Self.shared())
         #expect(model.groups.map(\.title) == [nil])
@@ -172,6 +197,26 @@ import Testing
         #expect(ordered.done.map(\.id) == ["b", "a"])
         #expect(ordered.backlog.map(\.id) == ["c"])
         #expect(ordered.sidebar.isEmpty)
+    }
+
+    @Test func allTasksShowsWithNoTaskOnceTheSharedStateIsRead() throws {
+        // No task and no space: All Tasks still leads to New Task for the Backlog, and No Spaces must not cover it.
+        let empty = Self.model([:], shared: try Self.shared())
+        #expect(!empty.hasTasks)
+        #expect(empty.showsTasks(sharedIsRead: true))
+        #expect(!empty.isEmpty(sharedIsRead: true))
+        // Before the first read a new task has nothing to be added to, so No Spaces stays.
+        #expect(!empty.showsTasks(sharedIsRead: false))
+        #expect(empty.isEmpty(sharedIsRead: false))
+
+        let spaces = Self.model(Self.fixtureSpaces, shared: try Self.shared())
+        #expect(spaces.showsTasks(sharedIsRead: true))
+        #expect(!spaces.showsTasks(sharedIsRead: false))
+        #expect(!spaces.isEmpty(sharedIsRead: false))
+
+        let tasks = Self.model([:], shared: try Self.tasks(Self.task("a", links: "", extra: #","section":"backlog""#)))
+        #expect(tasks.showsTasks(sharedIsRead: true))
+        #expect(!tasks.isEmpty(sharedIsRead: true))
     }
 
     @Test func progressCountsDoneSubtasks() throws {
@@ -323,6 +368,24 @@ import Testing
         #expect(space.link(to: pane) == .init(pane: nil, terminal: "spark/t-x", label: "tab 2 · zsh"))
     }
 
+    @Test func aNamelessPanesLinkLabelIsAPlainLiteral() throws {
+        // The desktop keeps the label for every device, so its fallback is a plain literal, never the phone's
+        // translation (ADR 0041). The scheme tests in English; with the host's `-AppleLanguages (ja)` a translated
+        // fallback reads ターミナル and fails this.
+        let workspaceID = HerdrCoreOrganization.spaceWorkspaceID("sp2a")
+        let nameless = ConsoleTerminal(
+            hostID: Self.home, hostName: "mac", hostUsername: nil,
+            pane: PaneInfo(
+                agentStatus: .idle, focused: false, paneID: "n1", revision: 1, tabID: "\(workspaceID):t1",
+                terminalID: "t-n", workspaceID: workspaceID),
+            workspaceLabel: "app", tabLabel: nil, workspaceOrder: 0, tabPosition: 1, snapshotOrder: 0,
+            snapshotAgentKind: nil)
+        let model = Self.model(Self.fixtureSpaces, terminals: [nameless], shared: try Self.shared())
+        let space = try #require(model.space("sp2a"))
+        let pane = try #require(space.tabs.first?.panes.first)
+        #expect(space.link(to: pane) == .init(pane: nil, terminal: "t-n", label: "tab 1 · Terminal"))
+    }
+
     @Test func theShownTaskIsThePanesElseTheSpacesFirstSidebarTask() throws {
         let pane = #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-pi","label":"pi"}}"#
         let shared = try Self.tasks(
@@ -341,16 +404,5 @@ import Testing
         #expect(model.shownTask(in: "sp2a", pane: .init(hostID: Self.home, paneID: "other"))?.id == "space")
         #expect(model.shownTask(in: "sp2b")?.id == "folder")
         #expect(model.shownTask(in: "spark/sp9c") == nil)
-    }
-
-    @Test func aSpaceIsFoundByHostAndWorkspace() throws {
-        let model = Self.model(Self.fixtureSpaces, shared: try Self.fixture())
-        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2a"))?.id == "sp2a")
-        #expect(model.pinned.contains { $0.id == "sp2a" })
-        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2b"))?.id == "sp2b")
-        #expect(
-            model.space(on: Self.dgx, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp9c"))?.id == "spark/sp9c")
-        #expect(model.space(on: Self.dgx, workspace: HerdrCoreOrganization.spaceWorkspaceID("sp2a")) == nil)
-        #expect(model.space(on: Self.home, workspace: HerdrCoreOrganization.spaceWorkspaceID("gone")) == nil)
     }
 }

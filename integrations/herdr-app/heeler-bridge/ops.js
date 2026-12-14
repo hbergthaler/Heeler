@@ -10,23 +10,20 @@ const canonical = (v) => {
 
 /** HerdrAppShared.revisions' hash: SHA-256 hex of the value's canonical JSON, absent as null. */
 export function revision(value) {
-  return createHash("sha256").update(canonical(JSON.parse(JSON.stringify(value ?? null)))).digest("hex");
+  return createHash("sha256").update(canonical(value ?? null)).digest("hex");
 }
 
 const REQUEST = /^([A-Za-z0-9-]+)\.json$/;
-const REPLY = /^([A-Za-z0-9-]+)\.reply\.json$/;
 
-/** From a folder listing: the ids of requests not answered yet, and the replies whose request is gone. */
+/** From a folder listing: the ids of requests not answered yet. */
 export function inbox(names) {
   const listed = new Set(names);
-  const requests = [], orphans = [];
+  const requests = [];
   for (const name of names) {
     const request = REQUEST.exec(name);
     if (request && !listed.has(`${request[1]}.reply.json`)) requests.push(request[1]);
-    const reply = REPLY.exec(name);
-    if (reply && !listed.has(`${reply[1]}.json`)) orphans.push(name);
   }
-  return { requests, orphans };
+  return { requests };
 }
 
 // Copies of the desktop's task helpers (~/Developer/dotfiles/herdr-app/mods/purrterm-tasks/main.js, from
@@ -44,6 +41,11 @@ function sectionOf(task) {
   return task.section === "backlog" ? "backlog" : "sidebar";
 }
 const linkOf = (s) => ({ space: s.id, machine: s.machine ?? null, folder: s.folder, name: s.name, named: Boolean(s.named) });
+// Drafts (shared "tasks.drafts.v1"): tasks open in nvim on the desktop, or saved there and not imported yet.
+// drafts() takes the value; idsOf() and draftFiles() read the earlier shapes too.
+const drafts = (v) => (Array.isArray(v?.drafts) ? v.drafts : []);
+const idsOf = (f) => (Array.isArray(f?.ids) ? f.ids : f?.id ? [f.id] : []);
+const draftFiles = (d) => (Array.isArray(d?.files) ? d.files : [d]).map((f) => ({ file: f?.file, ids: idsOf(f) }));
 const subtasksOf = (task) => (Array.isArray(task?.subtasks) ? task.subtasks : []);
 // The mod does not call draftText; ops.test.js checks the shared task markdown vectors with it.
 const demote = (note) => note.replace(/^([ \t]*)#(?=[ \t])/gm, "$1##");
@@ -128,14 +130,20 @@ const onTask = (fn) => (value, args, live) => {
 };
 const setTask = (fn) => onTask((list, i, args, live) => list.map((x, j) => (j === i ? fn(x, args, live) : x)));
 
-function upsert(value, { ids, markdown, space, section }, live) {
+// `newIds` are Heeler's ids for the new tasks, each kept unless a task has it, so the changes Heeler queued
+// after this one find them; an id in `ids` the list does not have is refused.
+function upsert(value, { ids, newIds, markdown, space, section }, live, read) {
   ids = Array.isArray(ids) ? ids : [];
+  newIds = Array.isArray(newIds) ? newIds : [];
+  // The desktop imports a draft by writing its file over the task, which would undo this edit.
+  const drafted = new Set(drafts(read("tasks.drafts.v1")).flatMap((d) => draftFiles(d).flatMap((f) => f.ids)));
+  if (ids.some((id) => drafted.has(id))) throw new Error("The task is open in nvim on the desktop");
   const blocks = parseDrafts(String(markdown ?? ""));
   let list = readTasks(value);
   ids.forEach((id, i) => {
-    const old = list.find((x) => x.id === id);
+    const old = list[taskAt(list, id)];
     const parsed = blocks[i] ?? null;
-    if (!old || !parsed) return;
+    if (!parsed) return;
     const got = { ...parsed, subtasks: mergeSubs(subtasksOf(old), parsed.subtasks) };
     if (changed(old, got)) list = list.map((x) => (x.id === id ? { ...x, title: got.title, note: got.note, subtasks: got.subtasks } : x));
   });
@@ -144,11 +152,16 @@ function upsert(value, { ids, markdown, space, section }, live) {
   if (!fresh.length) return { tasks: list };
   const link = space == null ? null : linkOf(openSpace(live, space));
   const sec = link && section !== "backlog" ? "sidebar" : "backlog";
-  const made = fresh.map((b, i) => ({
-    id: live.newId(i),
-    title: b.title, note: b.note, subtasks: b.subtasks, icon: null, done: false, doneAt: null, section: sec,
-    links: link ? [{ link, pane: null }] : [],
-  }));
+  const taken = new Set(list.map((x) => x.id));
+  const made = fresh.map((b, i) => {
+    const id = typeof newIds[i] === "string" && !taken.has(newIds[i]) ? newIds[i] : live.newId(i);
+    taken.add(id);
+    return {
+      id,
+      title: b.title, note: b.note, subtasks: b.subtasks, icon: null, done: false, doneAt: null, section: sec,
+      links: link ? [{ link, pane: null }] : [],
+    };
+  });
   const at = sec === "backlog" ? list.findIndex((x) => !x.done && sectionOf(x) === "backlog") : -1;
   return { tasks: at < 0 ? [...list, ...made] : [...list.slice(0, at), ...made, ...list.slice(at)] };
 }
@@ -181,7 +194,7 @@ const OPS = {
   "task.link": ["tasks.v1", setTask((x, { space }, live) => ({ ...x, links: [...x.links, { link: linkOf(openSpace(live, space)), pane: null }] }))],
   "task.unlink": ["tasks.v1", setTask((x, { index }) => {
     linkAt(x, index);
-    if (!x.done && sectionOf(x) === "sidebar" && x.links.length === 1) throw new Error("A Sidebar task needs a space");
+    if (sectionOf(x) === "sidebar" && x.links.length === 1) throw new Error("A Sidebar task needs a space");
     return { ...x, links: x.links.filter((_e, j) => j !== index) };
   })],
   "task.pane": ["tasks.v1", setTask((x, { index, pane }) => {
@@ -229,6 +242,7 @@ const OPS = {
     return all;
   }],
   "launcher.pin": ["launcher.pins", (value, { key }) => {
+    if (typeof key !== "string") throw new Error("The key is not a string");
     const pins = launchPins(value);
     return pins.includes(key) ? pins : [...pins, key];
   }],
@@ -254,14 +268,15 @@ export function handle(file, text, read, live) {
   let request = null;
   try { request = JSON.parse(text); } catch {}
   if (!request || typeof request !== "object" || Array.isArray(request)) return refuse("The request is not a JSON object.");
-  if (request.id !== file) return refuse("The request's id is not its file name.");
+  // Making an op such as { toString: null } a key or text throws and would stop every later request, so it is not quoted.
+  if (typeof request.op !== "string") return refuse("The request's op is not a string.");
   if (!Object.hasOwn(OPS, request.op)) return refuse(`Unknown operation: ${request.op}`);
   const [key, op] = OPS[request.op];
   const current = read(key);
   if (request.base !== revision(current)) return { reply: { id: file, ok: false, error: "Changed on the desktop.", conflict: true } };
   let value;
   try {
-    value = op(current, objectOf(request.args), live);
+    value = op(current, objectOf(request.args), live, read);
   } catch (e) {
     return refuse(String(e?.message ?? e));
   }

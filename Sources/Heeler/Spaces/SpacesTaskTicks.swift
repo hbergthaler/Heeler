@@ -30,9 +30,18 @@ extension HerdrAppTaskTicks.Notice {
             nil
         }
     }
+
+    /// Only a tick offers Undo, as on the desktop: Undo after a reopen would reopen an older tick, which Undo Last
+    /// Tick in the menus still does.
+    var offersUndo: Bool {
+        switch self {
+        case .ticked: true
+        default: false
+        }
+    }
 }
 
-/// What the last tick or undo did, over the Console, with Undo.
+/// What the last tick or undo did, over the Console, with Undo after a tick.
 struct HerdrAppTickToast: View {
     @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,18 +50,20 @@ struct HerdrAppTickToast: View {
     var body: some View {
         Group {
             if let store, let notice = store.tickNotice {
+                // The notice's id, not its value, so a notice equal to the one shown is read out and timed again.
+                let id = store.ticks.noticeID
                 card(notice, store: store)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                    .task(id: notice) {
+                    .task(id: id) {
                         dragOffset = 0
-                        let spoken = [notice.title, notice.detail].compactMap { $0 }.joined(separator: ", ")
+                        let spoken = [notice.title, notice.detail].compactMap { $0 }.joinedAsPhrases()
                         AccessibilityNotification.Announcement(spoken).post()
                         do {
                             try await Task.sleep(for: .seconds(5))
                         } catch {
                             return
                         }
-                        if store.tickNotice == notice { store.tickNotice = nil }
+                        if store.ticks.noticeID == id { store.tickNotice = nil }
                     }
             }
         }
@@ -80,7 +91,7 @@ struct HerdrAppTickToast: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            if offersUndo(notice, store: store) {
+            if notice.offersUndo {
                 Button("Undo") { Task { await store.untickLast() } }
                     .font(.subheadline.weight(.semibold))
             }
@@ -105,33 +116,35 @@ struct HerdrAppTickToast: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Dismiss") { store.tickNotice = nil }
     }
-
-    private func offersUndo(_ notice: HerdrAppTaskTicks.Notice, store: HerdrAppSharedStore) -> Bool {
-        switch notice {
-        case .ticked: true
-        case .reopened: !store.ticks.isEmpty
-        default: false
-        }
-    }
 }
 
 extension AgentDetailHeaderAction {
-    /// Tick Next Subtask, and Undo Last Tick while a tick is kept, for an Agent in a space the desktop lists.
+    /// Tick Next Subtask, and Undo Last Tick while a tick is kept, for an Agent in a space the desktop lists. None
+    /// for a screen whose core the Host has left, where the Agent's address may name another core's pane (ADR 0031).
     @MainActor
     static func taskTicks(
-        for agent: ConsoleAgent, console: ConsoleStore, store: HerdrAppSharedStore?
+        for agent: ConsoleAgent, console: ConsoleStore, store: HerdrAppSharedStore?,
+        keepingTo corePin: TerminalCorePin
     ) -> [AgentDetailHeaderAction] {
-        guard let store, store.shared?.tasks.contains(where: { !$0.done }) == true,
+        guard let store, !console.hasLeftCore(corePin, on: agent.hostID),
+            store.shared?.tasks.contains(where: { !$0.done }) == true,
             let space = HerdrCoreOrganization.desktopSpace(ofWorkspace: agent.agent.workspaceID),
             store.machines.desktopID(space, on: agent.hostID) != nil
         else { return [] }
         var actions = [
             AgentDetailHeaderAction(id: "tick-next", title: "Tick Next Subtask", systemImage: "checkmark.square") {
-                let model = SpacesTabModel(console: console, shared: store)
-                let task = model.space(on: agent.hostID, workspace: agent.agent.workspaceID).flatMap {
-                    model.shownTask(in: $0.id, pane: ConsoleTerminal.ID(hostID: agent.hostID, paneID: agent.agent.paneID))
+                Task {
+                    // The desktop may have linked a task or added subtasks since the last read.
+                    await store.refresh()
+                    // The core may have gone while the menu was open or the read ran.
+                    guard !console.hasLeftCore(corePin, on: agent.hostID) else { return }
+                    let model = SpacesTabModel(console: console, shared: store)
+                    let task = store.machines.desktopID(space, on: agent.hostID).flatMap {
+                        model.shownTask(
+                            in: $0, pane: ConsoleTerminal.ID(hostID: agent.hostID, paneID: agent.agent.paneID))
+                    }
+                    await store.tickNext(of: task?.id)
                 }
-                Task { await store.tickNext(of: task?.id) }
             }
         ]
         if !store.ticks.isEmpty {

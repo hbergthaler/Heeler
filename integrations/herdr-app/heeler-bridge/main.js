@@ -1,6 +1,7 @@
 // Applies Heeler's changes to shared state: each `<id>.json` request in ~/.local/state/heeler-bridge/inbox/
 // is checked against its key's revision, applied (ops.js) and answered with `<id>.reply.json`. Shown as a
-// zero-size block in layouts/purrterm.json, as purrterm-ship-inbox: a mod only runs while a layout shows it.
+// zero-size block beside `commits` in the `work` column's never-hidden `status-row` (layouts/purrterm.json):
+// a copy starts the first time its block shows, so in a sidebar hidden at launch it would answer nothing.
 // The protocol: README.md beside this file in the Heeler repository (integrations/herdr-app/heeler-bridge).
 import { View, div } from "gpui-kit";
 import { readdir } from "fs/promises";
@@ -12,8 +13,9 @@ const newId = (i) => Date.now().toString(36) + i.toString(36) + Math.random().to
 
 export default class HeelerBridge extends View {
   init(_props, cx) {
-    // Ids applied by this copy, so a request whose reply could not be written is not applied again.
-    this.seen = new Set();
+    // Replies this copy could not write yet, by id: a later sweep writes them, and their request is not applied
+    // again. An answered request needs no memory, as inbox() skips it while its reply is beside it.
+    this.unwritten = new Map();
     this.busy = false;
     if (checking()) return;
     this.folder = `${home()}/.local/state/heeler-bridge/inbox`;
@@ -33,19 +35,18 @@ export default class HeelerBridge extends View {
     this.busy = true;
     try {
       const names = await readdir(this.folder);
-      const { requests, orphans } = inbox(names);
+      const { requests } = inbox(names);
       for (const id of requests) {
-        if (this.seen.has(id)) continue;
-        const text = await readTextFile(`${this.folder}/${id}.json`);
-        if (text === null) continue;
-        const { reply, key, value } = handle(id, text, shared, { spaces: spaces(), now: Date.now(), newId });
-        if (key) setShared(key, value);
-        this.seen.add(id);
-        await writeTextFile(`${this.folder}/${id}.reply.json`, JSON.stringify(reply), null);
+        if (!this.unwritten.has(id)) {
+          const text = await readTextFile(`${this.folder}/${id}.json`);
+          if (text === null) continue;
+          const { reply, key, value } = handle(id, text, shared, { spaces: spaces(), now: Date.now(), newId });
+          if (key) setShared(key, value);
+          this.unwritten.set(id, JSON.stringify(reply));
+        }
+        await writeTextFile(`${this.folder}/${id}.reply.json`, this.unwritten.get(id), null);
+        this.unwritten.delete(id);
       }
-      const listed = new Set(names);
-      for (const id of this.seen) if (!listed.has(`${id}.json`)) this.seen.delete(id);
-      if (orphans.length) await exec("rm", ["-f", ...orphans.map((name) => `${this.folder}/${name}`)]);
     } catch (error) {
       console.log(`heeler-bridge: ${error}`);
     } finally {

@@ -6,12 +6,12 @@ import Testing
 /// The shared task markdown vectors, which heeler-bridge's `ops.test.js` checks against the desktop's code.
 @Suite struct HerdrAppTaskMarkdownTests {
     private struct Vectors: Decodable {
-        struct Subtask: Decodable {
+        struct Subtask: Decodable, Equatable {
             let text: String
             let done: Bool
         }
 
-        struct Task: Decodable {
+        struct Task: Decodable, Equatable {
             let id: String?
             let title: String
             let note: String
@@ -69,10 +69,10 @@ import Testing
             done: false, doneAt: nil, section: .sidebar, links: [])
     }
 
-    private struct Fields: Equatable {
-        let title: String
-        let note: String
-        let subtasks: [HerdrAppShared.Subtask]
+    private static func vectorTask(_ block: HerdrAppTaskMarkdown.Block) -> Vectors.Task {
+        Vectors.Task(
+            id: nil, title: block.title, note: block.note,
+            subtasks: block.subtasks.map { Vectors.Subtask(text: $0.text, done: $0.done) })
     }
 
     @Test func serialize() throws {
@@ -102,15 +102,8 @@ import Testing
         #expect(!cases.isEmpty)
         for vector in cases {
             let edit = HerdrAppTaskMarkdown.edit(vector.markdown, of: vector.tasks.map(Self.task))
-            let changed = edit.changed.mapValues { Fields(title: $0.title, note: $0.note, subtasks: $0.subtasks) }
-            let expectedChanged = vector.changed.mapValues {
-                Fields(title: $0.title, note: $0.note, subtasks: Self.subtasks($0.subtasks))
-            }
-            #expect(changed == expectedChanged, "\(vector.name)")
-            #expect(
-                edit.added.map { Fields(title: $0.title, note: $0.note, subtasks: $0.subtasks) }
-                    == vector.added.map { Fields(title: $0.title, note: $0.note, subtasks: Self.subtasks($0.subtasks)) },
-                "\(vector.name)")
+            #expect(edit.changed.mapValues(Self.vectorTask) == vector.changed, "\(vector.name)")
+            #expect(edit.added.map(Self.vectorTask) == vector.added, "\(vector.name)")
             #expect(edit.ignored == vector.ignored, "\(vector.name)")
         }
     }

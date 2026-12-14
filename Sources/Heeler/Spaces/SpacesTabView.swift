@@ -17,7 +17,10 @@ struct SpacesListView: View {
         List(selection: selection) { sections }
             .refreshable { await refresh() }
             .overlay {
-                if !model.hasTasks, model.pinned.isEmpty, model.groups.isEmpty {
+                // The notices of waiting and refused changes are rows too.
+                if model.isEmpty(sharedIsRead: sharedIsRead), store?.pending.isEmpty ?? true,
+                    store?.conflicts.isEmpty ?? true
+                {
                     ContentUnavailableView(
                         "No Spaces", systemImage: ConsoleTab.spacesSymbol,
                         description: Text("The Herdr desktop app's spaces show here while their Hosts are connected."))
@@ -60,7 +63,7 @@ struct SpacesListView: View {
                 }
             }
         }
-        if model.hasTasks {
+        if model.showsTasks(sharedIsRead: sharedIsRead) {
             Section("Tasks") {
                 ForEach(model.tasks) { SpacesTaskRows(task: $0, selection: selection, open: open) }
                 if selection != nil {
@@ -99,6 +102,9 @@ struct SpacesListView: View {
         Label("All Tasks", systemImage: "checklist")
     }
 
+    /// The Home's shared state was read, so New Task in All Tasks can add the first task.
+    private var sharedIsRead: Bool { store?.shared != nil }
+
     @ViewBuilder
     private func row(for space: SpacesTabModel.Space, isPinned: Bool) -> some View {
         if selection != nil {
@@ -113,7 +119,8 @@ struct SpacesListView: View {
     @ViewBuilder
     private func menu(for space: SpacesTabModel.Space, isPinned: Bool) -> some View {
         Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) }
-        if let store {
+        // Each item changes the Home's read, which Edit Tile's sheet also shows, so none is offered before it lands.
+        if let store, store.shared != nil {
             if isPinned {
                 Button("Unpin", systemImage: "pin.slash") {
                     changePins(store) { HerdrAppSpaceEdit.unpin(space.id, in: $0) }
@@ -145,7 +152,7 @@ struct SpacesListView: View {
     }
 }
 
-private struct SpaceRow: View {
+struct SpaceRow: View {
     let space: SpacesTabModel.Space
 
     @ScaledMetric(relativeTo: .body) private var tileWidth = 24.0

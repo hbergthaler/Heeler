@@ -6,8 +6,7 @@ shared state (`~/.config/herdr-app/shared.json`). Heeler writes a request into
 value, applies it with copies of the desktop's own task and pin helpers, and
 writes a reply beside it.
 
-- `main.js`: the mod. It watches the inbox (with a 2 s timer as fallback) and
-  removes replies whose request is gone.
+- `main.js`: the mod. It watches the inbox (with a 2 s timer as fallback).
 - `ops.js`: the pure part, loaded by the app and by Node: revisions, the inbox
   listing and every operation.
 - `ops.test.js`: its tests.
@@ -71,8 +70,10 @@ The mod lives in the dotfiles repository, whose `herdr-app/` is the live
 2. Add `!/mods/purrterm-heeler-bridge/` to `herdr-app/.gitignore`.
 3. Add
    `{ "id": "heeler-bridge", "type": "block", "content": { "mod": "purrterm-heeler-bridge" }, "size": { "px": 0 } }`
-   beside the `ship-inbox` block of `herdr-app/layouts/purrterm.json`, and a
-   row and section to `herdr-app/README.md`.
+   beside the zero-size `commits` block in the `work` column's never-hidden
+   `status-row` of `herdr-app/layouts/purrterm.json`, and a row and section to
+   `herdr-app/README.md`. A copy starts the first time its block shows, so in a
+   sidebar hidden at launch the bridge would answer nothing.
 4. Check: `python3 -B -m json.tool herdr-app/layouts/purrterm.json`,
    `herdr-app check ~/.config/herdr-app/mods/purrterm-heeler-bridge`, and
    `herdr-app status` with `"errors": []`.

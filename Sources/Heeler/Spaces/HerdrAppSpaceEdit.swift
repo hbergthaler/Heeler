@@ -26,7 +26,7 @@ enum HerdrAppSpaceEdit {
         var (order, after) = readPins(value)
         guard order.contains(.string(id)), let to = order.firstIndex(of: .string(other)) else { return nil }
         order.removeAll { $0 == .string(id) }
-        order.insert(.string(id), at: to)
+        order.insert(.string(id), at: min(to, order.count))
         return pinsOperation("space.reorder", ["id": .string(id), "onto": .string(other)], order, after)
     }
 
@@ -34,14 +34,9 @@ enum HerdrAppSpaceEdit {
         _ icon: HerdrAppShared.Icon?, ofSpace id: String, machine: String?, in value: JSONValue
     ) -> HerdrAppBridge.Operation? {
         var all = fields(value)
-        if let icon {
-            all[id] = .object([
-                "text": icon.text.map(JSONValue.string) ?? .null, "color": icon.color.map(JSONValue.string) ?? .null,
-                "machine": machine.map(JSONValue.string) ?? .null,
-            ])
-        } else {
-            all.removeValue(forKey: id)
-        }
+        var entry = icon?.fields
+        entry?["machine"] = machine.map(JSONValue.string) ?? .null
+        all[id] = entry.map(JSONValue.object)
         return HerdrAppBridge.Operation(
             op: "space.icon", key: iconsKey, args: .object(["id": .string(id), "icon": icon?.stored ?? .null]),
             value: .object(all))
@@ -51,11 +46,7 @@ enum HerdrAppSpaceEdit {
         _ icon: HerdrAppShared.Icon?, ofLauncherEntry key: String, in value: JSONValue
     ) -> HerdrAppBridge.Operation? {
         var all = fields(value)
-        if let icon {
-            all[key] = icon.stored
-        } else {
-            all.removeValue(forKey: key)
-        }
+        all[key] = icon?.stored
         return HerdrAppBridge.Operation(
             op: "launcher.icon", key: launcherIconsKey,
             args: .object(["key": .string(key), "icon": icon?.stored ?? .null]), value: .object(all))
@@ -81,8 +72,11 @@ enum HerdrAppSpaceEdit {
 }
 
 extension HerdrAppShared.Icon {
-    /// The icon as the bridge's ops store it, without its machine.
-    var stored: JSONValue {
-        .object(["text": text.map(JSONValue.string) ?? .null, "color": color.map(JSONValue.string) ?? .null])
+    /// The icon's fields as the bridge's ops store them, without its machine.
+    var fields: [String: JSONValue] {
+        ["text": text.map(JSONValue.string) ?? .null, "color": color.map(JSONValue.string) ?? .null]
     }
+
+    /// The icon as the bridge's ops store it, without its machine.
+    var stored: JSONValue { .object(fields) }
 }

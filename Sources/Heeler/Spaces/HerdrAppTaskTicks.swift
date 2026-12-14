@@ -20,11 +20,18 @@ struct HerdrAppTaskTicks: Equatable, Sendable {
     static let limit = 20
 
     private(set) var stack: [Tick] = []
+    /// New with every notice the store sets, also one equal to the notice shown, so the toast reads each one out
+    /// and closes 5 s after it, not after the first.
+    private(set) var noticeID = UUID()
 
     var isEmpty: Bool { stack.isEmpty }
 
     mutating func push(_ tick: Tick) {
         stack = Array((stack + [tick]).suffix(Self.limit))
+    }
+
+    mutating func renewNoticeID() {
+        noticeID = UUID()
     }
 
     /// The newest tick whose subtask is still there with its text and done; the newer ones go.
@@ -49,35 +56,43 @@ struct HerdrAppTaskTicks: Equatable, Sendable {
 
 extension HerdrAppSharedStore {
     func tickNext(of id: String?) async {
-        guard let id else {
-            tickNotice = .noTask
+        guard let id, let shown = shared?.tasks.first(where: { $0.id == id }) else {
+            show(.noTask)
             return
         }
-        var title: String?
-        var found: (tick: HerdrAppTaskTicks.Tick, following: String?)?
-        let outcome = await change(HerdrAppTaskEdit.key) { value in
-            guard let task = HerdrAppShared(values: [HerdrAppTaskEdit.key: value]).tasks.first(where: { $0.id == id })
-            else { return nil }
-            title = task.title
-            found = HerdrAppTaskTicks.next(in: task)
-            return found.flatMap { HerdrAppTaskEdit.tick(id, subtask: $0.tick.index, done: true, in: value) }
+        guard HerdrAppTaskTicks.next(in: shown) != nil else {
+            show(.noOpenSubtask(task: shown.title))
+            return
         }
-        guard let found else {
-            tickNotice = title.map { .noOpenSubtask(task: $0) } ?? .noTask
+        // The change's turn looks the task up again, once the tick before it was read back, so a quick second tap
+        // ticks the open subtask after the first tap's rather than that one again.
+        var task: HerdrAppShared.Task?
+        let outcome = await change(HerdrAppTaskEdit.key) { value in
+            task = self.shared?.tasks.first { $0.id == id }
+            return task.flatMap(HerdrAppTaskTicks.next(in:)).flatMap {
+                HerdrAppTaskEdit.tick(id, subtask: $0.tick.index, done: true, in: value)
+            }
+        }
+        guard let task else {
+            show(.noTask)
+            return
+        }
+        guard let found = HerdrAppTaskTicks.next(in: task) else {
+            show(.noOpenSubtask(task: task.title))
             return
         }
         switch outcome {
         case .applied, .queued:
             ticks.push(found.tick)
-            tickNotice = .ticked(found.tick.text, next: found.following)
+            show(.ticked(found.tick.text, next: found.following))
         case .conflict, .failed:
-            tickNotice = .notApplied(outcome)
+            show(.notApplied(outcome))
         }
     }
 
     func untickLast() async {
         guard let tick = ticks.popUnchanged(in: shared?.tasks ?? []) else {
-            tickNotice = .nothingToUndo
+            show(.nothingToUndo)
             return
         }
         let outcome = await change(HerdrAppTaskEdit.key) {
@@ -85,10 +100,16 @@ extension HerdrAppSharedStore {
         }
         switch outcome {
         case .applied, .queued:
-            tickNotice = .reopened(tick.text)
+            show(.reopened(tick.text))
         case .conflict, .failed:
             ticks.push(tick)
-            tickNotice = .notApplied(outcome)
+            show(.notApplied(outcome))
         }
+    }
+
+    /// Shows `notice` as a new one for the toast, also when it equals the notice shown.
+    private func show(_ notice: HerdrAppTaskTicks.Notice) {
+        ticks.renewNoticeID()
+        tickNotice = notice
     }
 }

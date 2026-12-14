@@ -29,8 +29,10 @@ enum HerdrAppTaskMarkdown {
     }
 
     static func blocks(in text: String) -> [Block?] {
-        let lines = text.replacing("\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
+        // Split on LF bytes, as the bridge does: a CR left before an LF makes one `\r\n` Character.
+        let lines = text.replacing("\r\n", with: "\n").utf8
+            .split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+            .map { String(decoding: $0, as: UTF8.self) }
         let starts = lines.indices.filter { isTitle(lines[$0]) }
         let cuts = [0] + starts.dropFirst() + [lines.count]
         return zip(cuts, cuts.dropFirst()).map { block(Array(lines[$0..<$1])) }
@@ -131,11 +133,8 @@ enum HerdrAppTaskMarkdown {
     }
 
     private static func differs(_ task: HerdrAppShared.Task, _ got: Block) -> Bool {
-        let subs = { (list: [HerdrAppShared.Subtask]) in
-            list.map { HerdrAppShared.Subtask(text: trimmed($0.text), done: $0.done) }
-        }
-        return trimmed(task.title) != got.title || trimmed(task.note) != got.note
-            || subs(task.subtasks) != subs(got.subtasks)
+        trimmed(task.title) != got.title || trimmed(task.note) != got.note
+            || !task.subtasks.elementsEqual(got.subtasks) { $0.done == $1.done && trimmed($0.text) == trimmed($1.text) }
     }
 
     private static func trimmed(_ text: String) -> String {

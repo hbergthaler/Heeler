@@ -115,6 +115,14 @@
       ]
     },
     {
+      "name": "a stray CR before a CRLF line end still ends the line",
+      "markdown": "# A\r\r\n# B\n",
+      "blocks": [
+        { "title": "A", "note": "", "subtasks": [], "ignored": [] },
+        { "title": "B", "note": "", "subtasks": [], "ignored": [] }
+      ]
+    },
+    {
       "name": "title whitespace collapses",
       "markdown": "#   A    b  \n",
       "blocks": [{ "title": "A b", "note": "", "subtasks": [], "ignored": [] }]
