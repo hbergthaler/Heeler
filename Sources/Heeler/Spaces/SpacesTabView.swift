@@ -8,6 +8,8 @@ struct SpacesListView: View {
     let open: (ConsoleTerminal) -> Void
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
+    @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
+
     var body: some View {
         // A nil selection, the narrow stack's, makes a list without selection.
         List(selection: selection) { sections }
@@ -23,6 +25,24 @@ struct SpacesListView: View {
 
     @ViewBuilder
     private var sections: some View {
+        if let store, !store.conflicts.isEmpty || !store.pending.isEmpty {
+            Section {
+                if !store.conflicts.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("The Herdr desktop app's tasks changed first, so some changes made here were not applied.")
+                        Button("Dismiss") {
+                            for conflict in store.conflicts { store.discard(conflict.id) }
+                        }
+                    }
+                    .selectionDisabled()
+                }
+                if !store.pending.isEmpty {
+                    Label("Changes are waiting for the Herdr desktop app.", systemImage: "clock")
+                        .foregroundStyle(.secondary)
+                        .selectionDisabled()
+                }
+            }
+        }
         if model.hasTasks {
             Section("Tasks") {
                 ForEach(model.tasks) { SpacesTaskRows(task: $0, selection: selection, open: open) }
@@ -97,6 +117,8 @@ struct SpaceDetailView: View {
     let showAgents: (HerdrAppSpaceList.Row) -> Void
 
     @Environment(\.spacesAgentRowLayout) private var rowLayout
+    @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
+    @State private var isAddingTask = false
 
     var body: some View {
         List {
@@ -123,6 +145,19 @@ struct SpaceDetailView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Show Agents", systemImage: "line.3.horizontal.decrease.circle") { showAgents(space.row) }
+            }
+            if store != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Task", systemImage: "plus") { isAddingTask = true }
+                }
+            }
+        }
+        .sheet(isPresented: $isAddingTask) {
+            SpacesTaskEditorSheet(title: String(localized: "New Task"), text: "# ") { markdown in
+                guard let store else { return .failed }
+                return await store.change(HerdrAppTaskEdit.key) {
+                    HerdrAppTaskEdit.upsert([], markdown: markdown, space: space.link, section: .sidebar, in: $0)
+                }
             }
         }
     }

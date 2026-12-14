@@ -51,6 +51,26 @@ enum HerdrAppTaskMarkdown {
             ignored: blocks.flatMap { $0?.ignored ?? [] })
     }
 
+    /// What typing `typed` over `range` (UTF-16) of `text` writes instead; nil types it as it is.
+    /// The desktop editor's two list keys (`EDITOR_SETUP` in `purrterm-tasks/main.js`).
+    static func listKey(typing typed: String, over range: NSRange, in text: String) -> (range: NSRange, text: String)? {
+        let string = text as NSString
+        var start = 0
+        var end = 0
+        string.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: range.location, length: 0))
+        switch typed {
+        case "-":
+            let before = string.substring(with: NSRange(location: start, length: range.location - start))
+            return before.allSatisfy({ $0 == " " || $0 == "\t" }) ? (range, "- [ ] ") : nil
+        case "\n":
+            let line = NSRange(location: start, length: end - start)
+            guard let item = string.substring(with: line).wholeMatch(of: /\s*[-*+] \[[ xX]\]\s?(.*)/) else { return nil }
+            return trimmed(String(item.1)).isEmpty ? (line, "") : (range, "\n- [ ] ")
+        default:
+            return nil
+        }
+    }
+
     private static func isTitle(_ line: String) -> Bool {
         line.wholeMatch(of: /\s*#\s+.*\S\s*/) != nil
     }

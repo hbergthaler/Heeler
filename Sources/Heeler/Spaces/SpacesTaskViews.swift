@@ -124,10 +124,15 @@ struct SpacesLinkRow: View {
     }
 }
 
-/// The desktop's task list: Sidebar, Backlog, and Done.
+/// The desktop's task list: Sidebar, Backlog, and Done; Edit reorders Sidebar and Backlog.
 struct TaskListView: View {
     let model: SpacesTabModel
     let open: (ConsoleTerminal) -> Void
+
+    @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
+    @State private var editMode: EditMode = .inactive
+    @State private var isCreating = false
+    @State private var notice: String?
 
     var body: some View {
         List {
@@ -139,7 +144,7 @@ struct TaskListView: View {
             }
             if !model.done.isEmpty {
                 Section {
-                    rows(model.done)
+                    ForEach(model.done) { SpacesTaskRows(task: $0, selection: nil, open: open) }
                 } header: {
                     Text(String(localized: "Done tasks", defaultValue: "Done"))
                 }
@@ -147,25 +152,91 @@ struct TaskListView: View {
         }
         .navigationTitle("All Tasks")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if store != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Task", systemImage: "plus") { isCreating = true }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    EditButton()
+                }
+            }
+        }
+        .environment(\.editMode, $editMode)
+        .sheet(isPresented: $isCreating) {
+            SpacesTaskEditorSheet(title: String(localized: "New Task"), text: "# ") { markdown in
+                guard let store else { return .failed }
+                return await store.change(HerdrAppTaskEdit.key) {
+                    HerdrAppTaskEdit.upsert([], markdown: markdown, space: nil, section: .backlog, in: $0)
+                }
+            }
+        }
+        .taskChangeNotice($notice)
     }
 
+    @ViewBuilder
     private func rows(_ tasks: [SpacesTabModel.TaskRow]) -> some View {
-        ForEach(tasks) { SpacesTaskRows(task: $0, selection: nil, open: open) }
+        if editMode.isEditing {
+            let ids = tasks.map(\.id)
+            ForEach(tasks) { task in
+                HStack(spacing: 10) {
+                    Tile(tile: task.tile)
+                    Text(verbatim: task.title)
+                }
+            }
+            .onMove { source, destination in
+                guard let store, let from = source.first,
+                    let onto = HerdrAppTaskEdit.target(ofMoving: from, to: destination, in: ids)
+                else { return }
+                Task {
+                    notice = await store.change(HerdrAppTaskEdit.key) {
+                        HerdrAppTaskEdit.reorder(ids[from], onto: onto, in: $0)
+                    }.notApplied
+                }
+            }
+        } else {
+            ForEach(tasks) { SpacesTaskRows(task: $0, selection: nil, open: open) }
+        }
     }
 }
 
-/// A task's links, description, and subtasks, its done ones behind a button.
+/// A task's links, description, and subtasks, its done ones behind a button, with its changes.
 struct TaskDetailView: View {
+    private enum Sheet: Identifiable {
+        case editor
+        case link
+        case sidebar
+        case pane(link: Int, space: SpacesTabModel.Space)
+
+        var id: String {
+            switch self {
+            case .editor: "editor"
+            case .link: "link"
+            case .sidebar: "sidebar"
+            case .pane(let link, _): "pane-\(link)"
+            }
+        }
+    }
+
     let task: SpacesTabModel.TaskRow
+    let model: SpacesTabModel
     let open: (ConsoleTerminal) -> Void
 
+    @Environment(HerdrAppSharedStore.self) private var store: HerdrAppSharedStore?
+    @Environment(\.dismiss) private var dismiss
     @State private var showsDone = false
+    @State private var sheet: Sheet?
+    @State private var confirmsDelete = false
+    @State private var notice: String?
 
     var body: some View {
         List {
             if !task.links.isEmpty {
                 Section {
-                    ForEach(task.links) { SpacesLinkRow(link: $0, selection: nil, open: open) }
+                    ForEach(task.links) { link in
+                        SpacesLinkRow(link: link, selection: nil, open: open)
+                            .contextMenu { linkMenu(link) }
+                    }
                 }
             }
             if !task.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -183,14 +254,21 @@ struct TaskDetailView: View {
             if !task.subtasks.isEmpty {
                 Section("Subtasks") {
                     let shown = task.subtasks.enumerated().filter { showsDone || !$0.element.done }
-                    ForEach(shown, id: \.offset) { _, subtask in
-                        Label {
-                            Text(verbatim: subtask.text)
-                                .strikethrough(subtask.done)
-                                .foregroundStyle(subtask.done ? .secondary : .primary)
-                        } icon: {
-                            Image(systemName: subtask.done ? "checkmark.square" : "square")
+                    ForEach(shown, id: \.offset) { index, subtask in
+                        Button {
+                            change { HerdrAppTaskEdit.tick(task.id, subtask: index, done: !subtask.done, in: $0) }
+                        } label: {
+                            Label {
+                                Text(verbatim: subtask.text)
+                                    .strikethrough(subtask.done)
+                                    .foregroundStyle(subtask.done ? .secondary : .primary)
+                            } icon: {
+                                Image(systemName: subtask.done ? "checkmark.square" : "square")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         // The box and strikethrough are only seen. The words
                         // and comments are the Markdown checklist's, so each
                         // key keeps one comment in the catalog.
@@ -207,6 +285,119 @@ struct TaskDetailView: View {
         }
         .navigationTitle(task.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let store, store.shared?.tasks.contains(where: { $0.id == task.id }) == true {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { sheet = .editor }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    moreMenu
+                }
+            }
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .editor:
+                editor
+            case .link:
+                SpacesSpacePicker(model: model) { space in
+                    change { HerdrAppTaskEdit.link(task.id, to: space.link, in: $0) }
+                }
+            case .sidebar:
+                SpacesSpacePicker(model: model) { space in
+                    change({ HerdrAppTaskEdit.link(task.id, to: space.link, in: $0) }) {
+                        change { HerdrAppTaskEdit.move(task.id, to: .sidebar, in: $0) }
+                    }
+                }
+            case .pane(let link, let space):
+                SpacesPanePicker(space: space) { pane in
+                    change { HerdrAppTaskEdit.setPane(task.id, link: link, to: space.link(to: pane), in: $0) }
+                }
+            }
+        }
+        .confirmationDialog(
+            Text("Delete \u{201C}\(task.title)\u{201D}?", comment: "Confirmation before deleting a task of the Herdr desktop app. %@ is the task's title."),
+            isPresented: $confirmsDelete, titleVisibility: .visible
+        ) {
+            Button("Delete Task", role: .destructive) {
+                change({ HerdrAppTaskEdit.delete(task.id, in: $0) }) { dismiss() }
+            }
+        }
+        .taskChangeNotice($notice)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if task.isDone {
+                Button("Reopen", systemImage: "arrow.uturn.backward") {
+                    change { HerdrAppTaskEdit.setDone(task.id, false, in: $0) }
+                }
+            } else {
+                Button("Mark as Done", systemImage: "checkmark.circle") {
+                    change { HerdrAppTaskEdit.setDone(task.id, true, in: $0) }
+                }
+                switch task.section {
+                case .sidebar:
+                    Button("Move to Backlog", systemImage: "tray") {
+                        change { HerdrAppTaskEdit.move(task.id, to: .backlog, in: $0) }
+                    }
+                case .backlog:
+                    Button("Move to Sidebar", systemImage: "sidebar.left") {
+                        if task.links.isEmpty {
+                            sheet = .sidebar
+                        } else {
+                            change { HerdrAppTaskEdit.move(task.id, to: .sidebar, in: $0) }
+                        }
+                    }
+                }
+            }
+            Button("Add Link…", systemImage: "link") { sheet = .link }
+            Divider()
+            Button("Delete Task…", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+    }
+
+    @ViewBuilder
+    private func linkMenu(_ link: SpacesTabModel.LinkRow) -> some View {
+        if link.state == .open, let space = link.spaceID.flatMap(model.space) {
+            Button("Choose Pane…", systemImage: "terminal") { sheet = .pane(link: link.id, space: space) }
+        }
+        if link.hasPane {
+            Button("Clear Pane", systemImage: "xmark.circle") {
+                change { HerdrAppTaskEdit.setPane(task.id, link: link.id, to: nil, in: $0) }
+            }
+        }
+        Button("Remove Link", systemImage: "minus.circle", role: .destructive) {
+            change { HerdrAppTaskEdit.unlink(task.id, link: link.id, in: $0) }
+        }
+        .disabled(task.links.count == 1 && !task.isDone && task.section == .sidebar)
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        if let store, let shown = store.shared?.tasks.first(where: { $0.id == task.id }) {
+            let space = task.links.first.flatMap { $0.state == .open ? $0.spaceID : nil }.flatMap(model.space)?.link
+            SpacesTaskEditorSheet(title: String(localized: "Edit Task"), text: HerdrAppTaskMarkdown.text(of: [shown])) {
+                markdown in
+                await store.change(HerdrAppTaskEdit.key) {
+                    HerdrAppTaskEdit.upsert([task.id], markdown: markdown, space: space, section: task.section, in: $0)
+                }
+            }
+        }
+    }
+
+    /// Submits the change `build` makes; `then` runs once it was applied or queued.
+    private func change(
+        _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?,
+        then: (() -> Void)? = nil
+    ) {
+        guard let store else { return }
+        Task {
+            notice = await store.change(HerdrAppTaskEdit.key, build).notApplied
+            if notice == nil { then?() }
+        }
     }
 }
 
@@ -227,7 +418,7 @@ struct SpacesDestinationView: View {
             }
         case .task(let id):
             if let task = model.task(id) {
-                TaskDetailView(task: task, open: open)
+                TaskDetailView(task: task, model: model, open: open)
             } else {
                 SpacesEmptyDetail()
             }

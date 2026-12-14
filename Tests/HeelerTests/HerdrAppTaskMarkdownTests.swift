@@ -114,4 +114,33 @@ import Testing
             #expect(edit.ignored == vector.ignored, "\(vector.name)")
         }
     }
+
+    @Test func listKeys() {
+        func key(_ typed: String, at location: Int, length: Int = 0, in text: String) -> (NSRange, String)? {
+            HerdrAppTaskMarkdown.listKey(typing: typed, over: NSRange(location: location, length: length), in: text)
+                .map { ($0.range, $0.text) }
+        }
+        let at = { (location: Int) in NSRange(location: location, length: 0) }
+
+        #expect(key("-", at: 0, in: "")! == (at(0), "- [ ] "))
+        #expect(key("-", at: 2, in: "  ")! == (at(2), "- [ ] "))
+        #expect(key("-", at: 2, in: "\t\t")! == (at(2), "- [ ] "))
+        #expect(key("-", at: 8, in: "# Title\n")! == (at(8), "- [ ] "))
+        #expect(key("-", at: 4, in: "note") == nil)
+
+        #expect(key("\n", at: 18, in: "- [ ] write a test")! == (at(18), "\n- [ ] "))
+        #expect(key("\n", at: 10, in: "* [x] done")! == (at(10), "\n- [ ] "))
+        #expect(key("\n", at: 11, in: "# T\n\n- [ ] \nnext")! == (NSRange(location: 5, length: 6), ""))
+        #expect(key("\n", at: 7, in: "  - [ ]")! == (NSRange(location: 0, length: 7), ""))
+        #expect(key("\n", at: 6, in: "- item") == nil)
+        #expect(key("\n", at: 5, in: "plain") == nil)
+
+        let emoji = "# 🐄 cow\n- [ ] milk"
+        let length = (emoji as NSString).length
+        #expect(key("\n", at: length, in: emoji)! == (at(length), "\n- [ ] "))
+        #expect(key("-", at: length + 1, in: emoji + "\n")! == (at(length + 1), "- [ ] "))
+
+        #expect(key("x", at: 0, in: "") == nil)
+        #expect(key("- ", at: 0, in: "") == nil)
+    }
 }

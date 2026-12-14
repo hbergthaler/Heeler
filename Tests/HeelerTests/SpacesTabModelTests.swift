@@ -286,4 +286,26 @@ import Testing
         #expect(
             Self.model(Self.fixtureSpaces, shared: shared).task("a")?.links.map(\.text) == ["app", "zebra", "yak"])
     }
+
+    @Test func rowsCarryWhatTaskChangesNeed() throws {
+        let shared = try Self.tasks(
+            Self.task("a", links: #"{"link":{"space":"sp2a"},"pane":{"terminal":"t-gone","label":"old"}},{"link":{"space":"sp2a"}}"#),
+            Self.task("b", links: "", extra: #","section":"backlog""#))
+        let terminals = [
+            Self.terminal(host: Self.dgx, paneID: "x1", space: "sp9c", tabPosition: 2, order: 0, terminalID: "t-x")
+        ]
+        let model = Self.model(
+            Self.fixtureSpaces, terminals: terminals,
+            namedSpaces: [Self.dgx: [HerdrCoreOrganization.spaceWorkspaceID("sp9c")]],
+            spaceFolders: [Self.dgx: [HerdrCoreOrganization.spaceWorkspaceID("sp9c"): "/src/api"]], shared: shared)
+        #expect(model.task("a")?.section == .sidebar)
+        #expect(model.task("b")?.section == .backlog)
+        #expect(model.task("a")?.links.map(\.hasPane) == [true, false])
+
+        let space = try #require(model.space("spark/sp9c"))
+        #expect(space.link == .init(id: "spark/sp9c", machine: "spark", folder: "/src/api", name: "api", named: true))
+        #expect(model.space("sp2a")?.link.named == false)
+        let pane = try #require(space.tabs.first?.panes.first)
+        #expect(space.link(to: pane) == .init(pane: nil, terminal: "spark/t-x", label: "tab 2 · zsh"))
+    }
 }

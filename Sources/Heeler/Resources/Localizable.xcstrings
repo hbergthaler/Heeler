@@ -9039,6 +9039,9 @@
         }
       }
     },
+    "Add Link…" : {
+
+    },
     "Add Manually" : {
       "localizations" : {
         "ja" : {
@@ -9198,6 +9201,9 @@
           }
         }
       }
+    },
+    "Add Task" : {
+
     },
     "Add swarm worker" : {
       "localizations" : {
@@ -15240,6 +15246,9 @@
         }
       }
     },
+    "Changes are waiting for the Herdr desktop app." : {
+
+    },
     "Changes requested" : {
       "localizations" : {
         "ja" : {
@@ -16591,6 +16600,12 @@
     "Choose a Host" : {
 
     },
+    "Choose a Pane" : {
+      "comment" : "Title of the sheet that picks a pane for a task's link."
+    },
+    "Choose a Space" : {
+      "comment" : "Title of the sheet that picks a space to link a task to."
+    },
     "Choose a space to see its tabs and panes." : {
 
     },
@@ -16791,6 +16806,9 @@
           }
         }
       }
+    },
+    "Choose Pane…" : {
+
     },
     "Choose from Network…" : {
       "localizations" : {
@@ -17402,6 +17420,9 @@
           }
         }
       }
+    },
+    "Clear Pane" : {
+
     },
     "Clear its scrollback, then reattach." : {
 
@@ -23494,6 +23515,15 @@
         }
       }
     },
+    "Delete Task" : {
+
+    },
+    "Delete Task…" : {
+
+    },
+    "Delete “%@”?" : {
+      "comment" : "Confirmation before deleting a task of the Herdr desktop app. %@ is the task's title."
+    },
     "Deleted" : {
       "comment" : "A file a command deleted",
       "localizations" : {
@@ -25272,6 +25302,9 @@
           }
         }
       }
+    },
+    "Edit Task" : {
+
     },
     "Edit the Host's session name." : {
       "localizations" : {
@@ -42851,6 +42884,9 @@
         }
       }
     },
+    "Mark as Done" : {
+
+    },
     "Matches names and addresses." : {
       "localizations" : {
         "ja" : {
@@ -43803,6 +43839,9 @@
     "Move into a desktop Workspace or a New Workspace. Directory Workspaces follow a Terminal's launch folder." : {
 
     },
+    "Move to Backlog" : {
+
+    },
     "Move Left" : {
       "localizations" : {
         "ja" : {
@@ -43890,6 +43929,9 @@
           }
         }
       }
+    },
+    "Move to Sidebar" : {
+
     },
     "Move to Workspace" : {
       "localizations" : {
@@ -44850,6 +44892,9 @@
           }
         }
       }
+    },
+    "New Task" : {
+
     },
     "New Terminal" : {
       "localizations" : {
@@ -47260,6 +47305,9 @@
           }
         }
       }
+    },
+    "Not Applied" : {
+      "comment" : "Title of the alert telling that a task change made in the Spaces tab was not applied."
     },
     "Not a Codex dialog." : {
       "localizations" : {
@@ -57854,6 +57902,9 @@
         }
       }
     },
+    "Remove Link" : {
+
+    },
     "Remove Note" : {
 
     },
@@ -58437,6 +58488,9 @@
           }
         }
       }
+    },
+    "Reopen" : {
+
     },
     "Repair" : {
       "comment" : "Host Helper action button: repairs the Host Helper.",
@@ -71085,6 +71139,9 @@
         }
       }
     },
+    "The change could not be sent to the Herdr desktop app. Try again." : {
+
+    },
     "The change failed unexpectedly. (%@)" : {
       "localizations" : {
         "ja" : {
@@ -72779,7 +72836,13 @@
         }
       }
     },
+    "The Herdr desktop app did not apply this change, because its tasks changed first. Try again." : {
+
+    },
     "The Herdr desktop app's spaces show here while their Hosts are connected." : {
+
+    },
+    "The Herdr desktop app's tasks changed first, so some changes made here were not applied." : {
 
     },
     "The Herdr launcher at %@ could not run. Check that this launcher exists, is executable, and can start Herdr. Pair the Host again if its path changed." : {
@@ -79439,6 +79502,9 @@
           }
         }
       }
+    },
+    "These lines are not saved:" : {
+      "comment" : "Under the task editor: the lines that follow are not part of any task and are dropped on save."
     },
     "Thinking" : {
       "localizations" : {

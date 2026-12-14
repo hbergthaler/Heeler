@@ -303,6 +303,19 @@ final class HerdrAppSharedStore {
         return await inLane { await self.submitTurn(operation, as: taken) }
     }
 
+    /// The key's value as `shared` shows it: the last pending change's, else the last read's.
+    func value(of key: String) -> JSONValue? {
+        guard let homeResult else { return nil }
+        if let change = homeQueue?.pending.last(where: { $0.operation.key == key }) { return change.operation.value }
+        return homeResult.record.values?[key] ?? .null
+    }
+
+    /// Submits the operation `build` makes of the key's shown value; nil fails.
+    func change(_ key: String, _ build: (JSONValue) -> HerdrAppBridge.Operation?) async -> SubmitOutcome {
+        guard let value = value(of: key), let operation = build(value) else { return .failed }
+        return await submit(operation)
+    }
+
     /// Submits a conflict's operation again on the current revision; the
     /// conflict stays listed when that fails.
     func retry(_ id: String) async -> SubmitOutcome {

@@ -15,6 +15,8 @@ struct SpacesTabModel: Equatable, Sendable {
         let spaceID: String?
         /// Its pane while that is in the space.
         let pane: ConsoleTerminal?
+        /// The link stores a pane, in the space or gone.
+        let hasPane: Bool
     }
 
     struct TaskRow: Identifiable, Equatable, Sendable {
@@ -22,6 +24,7 @@ struct SpacesTabModel: Equatable, Sendable {
         let title: String
         let tile: HerdrAppTile
         let isDone: Bool
+        let section: HerdrAppShared.Section
         let note: String
         let subtasks: [HerdrAppShared.Subtask]
         let links: [LinkRow]
@@ -50,8 +53,23 @@ struct SpacesTabModel: Equatable, Sendable {
         let tile: HerdrAppTile
         let tabs: [Tab]
         let folder: String?
+        let isNamed: Bool
 
         var id: String { row.id }
+
+        var link: HerdrAppTaskEdit.Space {
+            HerdrAppTaskEdit.Space(
+                id: id, machine: row.machine, folder: folder ?? "", name: row.name, named: isNamed)
+        }
+
+        /// The desktop finds a linked pane by its terminal, so the link stores no pane id.
+        func link(to pane: Pane) -> HerdrAppShared.Pane {
+            let terminal = pane.terminal
+            let tab = terminal.customTabLabel ?? terminal.tabPosition.map { "tab \($0)" }
+            return HerdrAppShared.Pane(
+                pane: nil, terminal: row.machine.map { "\($0)/\(terminal.terminalID)" } ?? terminal.terminalID,
+                label: [tab, terminal.displayTitle].compactMap { $0 }.joined(separator: " · "))
+        }
     }
 
     struct Group: Equatable, Sendable {
@@ -80,10 +98,9 @@ struct SpacesTabModel: Equatable, Sendable {
         let agentsByID = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         func space(_ row: HerdrAppSpaceList.Row) -> Space {
+            let isNamed = namedSpaces[row.hostID]?.contains(row.workspaceID) == true
             let tile = HerdrAppTile.space(
-                id: row.id, name: row.name,
-                isNamed: namedSpaces[row.hostID]?.contains(row.workspaceID) == true, machine: row.machine,
-                in: shared)
+                id: row.id, name: row.name, isNamed: isNamed, machine: row.machine, in: shared)
             let own = terminals.filter { $0.hostID == row.hostID && $0.workspaceID == row.workspaceID }
                 .sorted {
                     ($0.tabPosition ?? Int.max, $0.snapshotOrder, $0.paneID)
@@ -98,7 +115,8 @@ struct SpacesTabModel: Equatable, Sendable {
                     tabs.append(Tab(id: terminal.tabID, title: terminal.displayTabTitle, panes: [pane]))
                 }
             }
-            return Space(row: row, tile: tile, tabs: tabs, folder: spaceFolders[row.hostID]?[row.workspaceID])
+            return Space(
+                row: row, tile: tile, tabs: tabs, folder: spaceFolders[row.hostID]?[row.workspaceID], isNamed: isNamed)
         }
 
         pinned = list.pinned.map(space)
@@ -159,7 +177,7 @@ struct SpacesTabModel: Equatable, Sendable {
             return LinkRow(
                 id: index, tile: space?.tile ?? HerdrAppTile(text: HerdrAppTile.avatar(of: name), fill: .dim),
                 text: [name, machine ?? "", label].filter { !$0.isEmpty }.joined(separator: " · "),
-                state: state, status: status, spaceID: space?.id, pane: pane?.terminal)
+                state: state, status: status, spaceID: space?.id, pane: pane?.terminal, hasPane: link.pane != nil)
         }
 
         func taskRow(_ task: HerdrAppShared.Task) -> TaskRow {
@@ -169,7 +187,7 @@ struct SpacesTabModel: Equatable, Sendable {
             let first = links.first.flatMap { $0.state == .open ? $0.tile : nil }
             return TaskRow(
                 id: task.id, title: task.title, tile: HerdrAppTile.task(task, firstSpace: first), isDone: task.done,
-                note: task.note, subtasks: task.subtasks, links: links)
+                section: task.section, note: task.note, subtasks: task.subtasks, links: links)
         }
 
         sidebar = shared.tasks.filter { !$0.done && $0.section == .sidebar }.map(taskRow)
