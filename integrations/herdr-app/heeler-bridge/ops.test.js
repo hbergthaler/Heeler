@@ -274,6 +274,39 @@ test("space.unpin", () => {
   assert.deepEqual(applied("space.unpin", { id: "w2" }), { order: [], after: { w2: "w1" } });
 });
 
+test("a space.pins base may be the revision the desktop's cleanup leaves", () => {
+  const unpin = send("space.unpin", { id: "w1" }, { "space.pins": { order: ["w1"], after: { w1: null } } });
+  assert.deepEqual(unpin.value, { order: [], after: { w1: null } });
+  assert.equal(unpin.reply.revision, revision({ order: [], after: {} }));
+
+  // ordered() of purrterm-spaces: drops the `after` of each space not pinned and open.
+  const cleanup = (v) => {
+    const after = { ...v.after };
+    for (const id of Object.keys(after)) if (!v.order.includes(id) || !SPACES.some((s) => s.id === id)) delete after[id];
+    return { ...v, after };
+  };
+  const cleaned = cleanup(unpin.value);
+  assert.deepEqual(cleaned, { order: [], after: {} });
+
+  const pin = (value) => handle("r2", JSON.stringify({ id: "r2", op: "space.pin", base: unpin.reply.revision, args: { id: "w2" } }), () => value, LIVE);
+  const after = revision({ order: ["w2"], after: { w2: "w1" } });
+  let r = pin(cleaned);
+  assert.equal(r.reply.ok, true, r.reply.error);
+  assert.deepEqual(r.value, { order: ["w2"], after: { w2: "w1" } });
+  assert.equal(r.reply.revision, after);
+  r = pin(unpin.value);
+  assert.equal(r.reply.ok, true, r.reply.error);
+  assert.deepEqual(r.value, { order: ["w2"], after: { w1: null, w2: "w1" } });
+  assert.equal(r.reply.revision, after);
+
+  r = pin({ order: ["w3"], after: {} });
+  assert.equal(r.reply.conflict, true);
+  assert.equal(r.key, undefined);
+
+  const gone = send("space.unpin", { id: "w1" }, { "space.pins": { order: ["w9", "w1"], after: { w9: null, w1: null } } });
+  assert.equal(gone.reply.revision, revision({ order: ["w9"], after: {} }));
+});
+
 test("space.reorder", () => {
   const state = { "space.pins": { order: ["w1", "w2", "w3"], after: {} } };
   assert.deepEqual(send("space.reorder", { id: "w3", onto: "w1" }, state).value.order, ["w3", "w1", "w2"]);

@@ -104,6 +104,12 @@ function readPins(p) {
     after: p?.after && typeof p.after === "object" && !Array.isArray(p.after) ? { ...p.after } : {},
   };
 }
+// The pins as ordered() of purrterm-spaces/main.js leaves them: it drops the `after` of each space not pinned and open.
+function settledPins(value, live) {
+  const pins = readPins(value);
+  for (const id of Object.keys(pins.after)) if (!pins.order.includes(id) || !live.spaces.some((s) => s.id === id)) delete pins.after[id];
+  return pins;
+}
 
 function taskAt(list, id) {
   const i = list.findIndex((x) => x.id === id);
@@ -273,12 +279,13 @@ export function handle(file, text, read, live) {
   if (!Object.hasOwn(OPS, request.op)) return refuse(`Unknown operation: ${request.op}`);
   const [key, op] = OPS[request.op];
   const current = read(key);
-  if (request.base !== revision(current)) return { reply: { id: file, ok: false, error: "Changed on the desktop.", conflict: true } };
+  const settled = (v) => (key === "space.pins" ? settledPins(v, live) : v);
+  if (request.base !== revision(current) && request.base !== revision(settled(current))) return { reply: { id: file, ok: false, error: "Changed on the desktop.", conflict: true } };
   let value;
   try {
     value = op(current, objectOf(request.args), live, read);
   } catch (e) {
     return refuse(String(e?.message ?? e));
   }
-  return { reply: { id: file, ok: true, revision: revision(value) }, key, value };
+  return { reply: { id: file, ok: true, revision: revision(settled(value)) }, key, value };
 }

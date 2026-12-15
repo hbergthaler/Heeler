@@ -21,8 +21,11 @@ writes a reply beside it.
 
 `base` and `revision` are `HerdrAppShared.revisions`' hash of the op's key
 (`Sources/Heeler/Spaces/HerdrAppShared.swift`): the lowercase SHA-256 hex of the
-value's canonical JSON, an absent key hashing as `null`. Heeler removes the
-request first, then the reply.
+value's canonical JSON, an absent key hashing as `null`. For `space.pins` the
+mod also takes as `base`, and answers with, the revision of the value without
+the `after` entries of spaces that are not pinned and open, because the
+desktop's sidebar drops those by itself once an unpinned space is back in its
+place. Heeler removes the request first, then the reply.
 
 ## Operations
 
