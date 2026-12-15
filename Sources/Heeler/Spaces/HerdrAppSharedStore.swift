@@ -163,6 +163,9 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private var queuesLoaded = false
     /// The last submit, retry or replay, which the next one waits for.
     @ObservationIgnored private var lane: Task<Void, Never>?
+    /// The desktop's refusals per key, counted once the home was read back: a change that waited for its lane
+    /// turn meanwhile was made on what the refused one showed.
+    @ObservationIgnored private var refusals: [String: Int] = [:]
     @ObservationIgnored private let desktopAppIsRunning: @MainActor (Host.ID) async -> Bool
     @ObservationIgnored private let send: @MainActor (Host.ID, HerdrAppBridge.Change) async throws -> HerdrAppBridge.Reply
     @ObservationIgnored private let hosts: @MainActor () -> [Host]
@@ -306,15 +309,19 @@ final class HerdrAppSharedStore {
         await readShared()
         guard !pending.isEmpty else { return }
         await inLane {
-            if await self.replay().replied { await self.readShared(fresh: true) }
+            let replay = await self.replay()
+            if replay.replied { await self.readShared(fresh: true) }
+            for key in replay.refused { self.refusals[key, default: 0] += 1 }
         }
     }
 
     /// Sends the change after whatever is pending, or keeps it pending on the
-    /// device while the home is out of reach or its desktop app does not answer.
+    /// device while the home is out of reach or its desktop app does not answer. A change made while the desktop
+    /// refuses an earlier change to its key is listed as refused with it.
     func submit(_ operation: HerdrAppBridge.Operation) async -> SubmitOutcome {
         let taken = homeHost
-        return await inLane { await self.submitTurn(operation, as: taken) }
+        let seen = refusals[operation.key, default: 0]
+        return await inLane { await self.submitTurn(operation, as: taken, refusals: seen) }
     }
 
     /// The key's value as `shared` shows it: the last pending change's, else the last read's.
@@ -329,11 +336,12 @@ final class HerdrAppSharedStore {
     /// made on top of the first instead of on the read from before it.
     func change(_ key: String, _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?) async -> SubmitOutcome {
         let taken = homeHost
+        let seen = refusals[key, default: 0]
         return await inLane {
             guard self.loadQueues(), let value = self.value(of: key), let operation = build(value) else {
                 return .failed
             }
-            return await self.submitTurn(operation, as: taken)
+            return await self.submitTurn(operation, as: taken, refusals: seen)
         }
     }
 
@@ -353,7 +361,8 @@ final class HerdrAppSharedStore {
             else { return .failed }
             let refused = conflict.operation
             let outcome = await self.submitTurn(
-                .init(op: refused.op, key: refused.key, args: refused.args, value: shown), as: taken)
+                .init(op: refused.op, key: refused.key, args: refused.args, value: shown), as: taken,
+                refusals: self.refusals[refused.key, default: 0])
             if outcome != .failed {
                 self.updateQueue(hostID: taken.id, username: taken.username) { $0.conflicts.removeAll { $0.id == id } }
             }
@@ -431,12 +440,18 @@ final class HerdrAppSharedStore {
         return await turn.value
     }
 
-    private func submitTurn(_ operation: HerdrAppBridge.Operation, as taken: Host?) async -> SubmitOutcome {
+    private func submitTurn(_ operation: HerdrAppBridge.Operation, as taken: Host?, refusals seen: Int) async
+        -> SubmitOutcome
+    {
         guard loadQueues() else { return .failed }
         guard let taken, homeHost?.id == taken.id, homeHost?.username == taken.username,
             let base = homeResult?.shared.revisions[operation.key]
         else { return .failed }
         let change = HerdrAppBridge.Change(id: UUID().uuidString.lowercased(), operation: operation, base: base)
+        if refusals[operation.key, default: 0] != seen {
+            updateQueue(hostID: taken.id, username: taken.username) { $0.conflicts.append(change) }
+            return .conflict
+        }
         updateQueue(hostID: taken.id, username: taken.username) { $0.pending.append(change) }
         let replay = await replay()
         // Whether the desktop refused it is taken before the read after the send:
@@ -444,6 +459,7 @@ final class HerdrAppSharedStore {
         let refused = self.queue(hostID: taken.id, username: taken.username)?.conflicts
             .contains(where: { $0.id == change.id }) == true
         if replay.replied { await readShared(fresh: true) }
+        for key in replay.refused { refusals[key, default: 0] += 1 }
         if refused { return .conflict }
         let queue = queue(hostID: taken.id, username: taken.username)
         guard queue?.pending.contains(where: { $0.id == change.id }) == true else { return .applied }
@@ -454,12 +470,13 @@ final class HerdrAppSharedStore {
 
     /// Sends the home's pending changes in order while it is in reach and its
     /// desktop app answers; `failed` names the change whose send threw with its
-    /// request gone, and a send that may have left its request names none.
-    private func replay() async -> (replied: Bool, failed: String?) {
+    /// request gone, and a send that may have left its request names none; `refused` holds the refused changes' keys.
+    private func replay() async -> (replied: Bool, failed: String?, refused: Set<String>) {
         guard let home = homeHost, homeQueue?.pending.isEmpty == false, isReachable(home.id),
             await desktopAppIsRunning(home.id)
-        else { return (false, nil) }
+        else { return (false, nil, []) }
         var replied = false
+        var refused: Set<String> = []
         while homeHost?.id == home.id, homeHost?.username == home.username,
             let change = queue(hostID: home.id, username: home.username)?.pending.first
         {
@@ -467,9 +484,9 @@ final class HerdrAppSharedStore {
             do {
                 reply = try await send(home.id, change)
             } catch is HerdrAppBridge.RequestMayRemain {
-                return (replied, nil)
+                return (replied, nil, refused)
             } catch {
-                return (replied, change.id)
+                return (replied, change.id, refused)
             }
             replied = true
             updateQueue(hostID: home.id, username: home.username) { queue in
@@ -483,13 +500,14 @@ final class HerdrAppSharedStore {
                         queue.pending[later].base = revision
                     }
                 case .conflict:
+                    refused.insert(key)
                     // Later changes to the key were made on top of this one, so they go too.
                     queue.conflicts.append(contentsOf: queue.pending.filter { $0.operation.key == key })
                     queue.pending.removeAll { $0.operation.key == key }
                 }
             }
         }
-        return (replied, nil)
+        return (replied, nil, refused)
     }
 
     @discardableResult private func loadQueues() -> Bool {

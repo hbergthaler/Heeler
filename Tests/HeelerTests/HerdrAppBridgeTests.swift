@@ -576,6 +576,50 @@ import Testing
         #expect(box.sent.map(\.base) == [revision("launcher.pins"), afterB])
     }
 
+    @Test func aSubmitMadeWhileTheChangeBeforeItIsOnItsWayIsRefusedWithIt() async {
+        let box = Box(hosts: [Self.mac])
+        box.running = true
+        box.answers = [.conflict, .apply]
+        let store = await store(box)
+        box.values["launcher.pins"] = .array([.string("x")])
+        box.holdsSend = true
+
+        let first = Task { await store.submit(Self.pinB) }
+        while box.heldSend == nil { await Task.yield() }
+        let second = Task { await store.submit(Self.pinC) }
+        for _ in 0..<10 { await Task.yield() }
+        box.heldSend?.resume()
+
+        #expect(await first.value == .conflict)
+        #expect(await second.value == .conflict)
+        #expect(box.sent.map(\.operation) == [Self.pinB])
+        #expect(store.conflicts.map(\.operation) == [Self.pinB, Self.pinC])
+        #expect(store.pending.isEmpty)
+        #expect(store.shared?.launcherPins == ["x"])
+    }
+
+    @Test func aChangeMadeWhileARefusedChangeIsReadBackIsRefusedToo() async {
+        let box = Box(hosts: [Self.mac])
+        box.running = true
+        box.answers = [.conflict, .apply]
+        let store = await store(box)
+        box.values["launcher.pins"] = .array([.string("x")])
+        box.duringNextSend = { box.holdsRead = true }
+
+        let first = Task { await store.submit(Self.pinB) }
+        while box.heldRead == nil { await Task.yield() }
+        let second = Task { await store.change("launcher.pins") { _ in Self.pinC } }
+        for _ in 0..<10 { await Task.yield() }
+        box.heldRead?.resume()
+
+        #expect(await first.value == .conflict)
+        #expect(await second.value == .conflict)
+        #expect(box.sent.map(\.operation) == [Self.pinB])
+        #expect(store.conflicts.map(\.operation) == [Self.pinB, Self.pinC])
+        #expect(store.pending.isEmpty)
+        #expect(store.shared?.launcherPins == ["x"])
+    }
+
     @Test func aQueueOfAnotherHomeOrUserIsNeitherShownNorReplayed() async throws {
         let foreign = [
             HerdrAppBridge.Queue(
