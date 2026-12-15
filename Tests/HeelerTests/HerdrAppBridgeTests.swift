@@ -95,13 +95,49 @@ import Testing
         #expect(await files.files.isEmpty)
     }
 
-    @Test func aFailedReadRemovesTheRequestAndIsRethrown() async throws {
+    @Test func aFailedReadLeavesTheRequestForTheNextTry() async throws {
         let files = InMemoryHostFiles(home: Self.home)
         await files.onRead(of: Self.replyPath) { _ in throw Failure() }
 
-        await #expect(throws: Failure.self) { try await send(files, Sleeps(files: files)) }
+        await #expect(throws: HerdrAppBridge.RequestMayRemain.self) { try await send(files, Sleeps(files: files)) }
+
+        #expect(await files.files[Self.requestPath] == (try HerdrAppBridge.request(Self.change)))
+        await files.set(Self.replyPath, Data(#"{"id":"c1","ok":true,"revision":"rev1"}"#.utf8))
+        #expect(try await send(files, Sleeps(files: files)) == .applied(revision: "rev1"))
+        #expect(await files.files.isEmpty)
+    }
+
+    @Test func aRequestWriteWhoseAnswerIsLostIsRemoved() async throws {
+        let files = InMemoryHostFiles(home: Self.home)
+        let sleeps = Sleeps(files: files)
+        await files.loseNextReplaceAnswer(TransportError.hostFileTimedOut)
+
+        await #expect(throws: TransportError.hostFileTimedOut) { try await send(files, sleeps) }
 
         #expect(await files.files[Self.requestPath] == nil)
+        #expect(await files.writes.map(\.path) == [Self.requestPath, Self.requestPath])
+        #expect(await sleeps.durations.isEmpty)
+    }
+
+    @Test func aRequestThatCannotBeRemovedMayRemain() async throws {
+        let files = InMemoryHostFiles(home: Self.home)
+        await files.loseNextReplaceAnswer(TransportError.hostFileTimedOut, andConnection: true)
+
+        await #expect(throws: HerdrAppBridge.RequestMayRemain.self) { try await send(files, Sleeps(files: files)) }
+
+        #expect(await files.files[Self.requestPath] != nil)
+    }
+
+    @Test func aTimeoutWhoseRemovalFailsMayRemain() async throws {
+        let files = InMemoryHostFiles(home: Self.home)
+
+        await #expect(throws: HerdrAppBridge.RequestMayRemain.self) {
+            try await HerdrAppBridge.send(Self.change, home: Self.home, over: files) { _ in
+                await files.setReplaceFailure(Failure())
+            }
+        }
+
+        #expect(await files.files[Self.requestPath] != nil)
     }
 
     @Test func aRequestLeftByAnEarlierTryIsAnswered() async throws {
@@ -130,6 +166,8 @@ import Testing
         case apply
         case conflict
         case fail
+        /// Throws as a send that cannot tell whether its request is still in the inbox.
+        case mayRemain
     }
 
     @MainActor
@@ -191,6 +229,8 @@ import Testing
                 return .conflict
             case .fail:
                 throw Failure()
+            case .mayRemain:
+                throw HerdrAppBridge.RequestMayRemain()
             }
         }
 
@@ -285,6 +325,27 @@ import Testing
         #expect(store.pending.isEmpty)
         #expect(store.conflicts.isEmpty)
         #expect(store.shared == before)
+    }
+
+    @Test func aSendThatMayHaveLeftItsRequestKeepsTheChangePending() async {
+        let box = Box(hosts: [Self.mac])
+        box.running = true
+        box.answers = [.mayRemain]
+        let store = await store(box)
+
+        #expect(await store.submit(Self.pinB) == .queued)
+
+        #expect(store.pending.map(\.operation) == [Self.pinB])
+        #expect(store.conflicts.isEmpty)
+        #expect(store.shared?.launcherPins == ["a", "b"])
+
+        box.answers = [.apply]
+        await store.refresh()
+
+        #expect(box.sent.count == 2)
+        #expect(Set(box.sent.map(\.id)).count == 1)
+        #expect(store.pending.isEmpty)
+        #expect(store.shared?.launcherPins == ["a", "b"])
     }
 
     @Test func aChangeIsQueuedWhileTheAppDoesNotAnswer() async {

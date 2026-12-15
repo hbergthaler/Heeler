@@ -447,7 +447,8 @@ final class HerdrAppSharedStore {
     }
 
     /// Sends the home's pending changes in order while it is in reach and its
-    /// desktop app answers; `failed` names the change whose send threw.
+    /// desktop app answers; `failed` names the change whose send threw with its
+    /// request gone, and a send that may have left its request names none.
     private func replay() async -> (replied: Bool, failed: String?) {
         guard let home = homeHost, homeQueue?.pending.isEmpty == false, isReachable(home.id),
             await desktopAppIsRunning(home.id)
@@ -459,6 +460,8 @@ final class HerdrAppSharedStore {
             let reply: HerdrAppBridge.Reply
             do {
                 reply = try await send(home.id, change)
+            } catch is HerdrAppBridge.RequestMayRemain {
+                return (replied, nil)
             } catch {
                 return (replied, change.id)
             }

@@ -26,6 +26,9 @@ enum HerdrAppBridge {
 
     struct TimedOut: Error {}
 
+    /// The request may still be in the inbox, or be applied already: the change is not known to have failed.
+    struct RequestMayRemain: Error {}
+
     /// The changes made on one Host as one user: those not yet applied, in
     /// order, and those the desktop refused.
     struct Queue: Codable, Equatable, Sendable {
@@ -59,9 +62,9 @@ enum HerdrAppBridge {
         return fields["revision"]?.stringValue.map { .applied(revision: $0) }
     }
 
-    /// Writes the request and polls its reply every 500 ms for 10 s. A request
-    /// left unanswered is removed, so a desktop that wakes later does not apply
-    /// a change reported as failed.
+    /// Writes the request and polls its reply every 500 ms for 10 s. Throws
+    /// `RequestMayRemain` when the request could not be seen gone, and any other
+    /// error only once it is removed or was never written.
     static func send(
         _ change: Change, home: String, over files: any HarnessConfigFileAccess,
         sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -70,10 +73,22 @@ enum HerdrAppBridge {
         let requestPath = "\(inbox)/\(change.id).json"
         let replyPath = "\(inbox)/\(change.id).reply.json"
         let request = try request(change)
+        func removeRequest() async throws {
+            do {
+                try await files.replaceHostTextFile(path: requestPath, expected: request, contents: nil)
+            } catch HostTextFileError.changedSinceRead {
+            } catch {
+                throw RequestMayRemain()
+            }
+        }
         do {
             try await files.replaceHostTextFile(path: requestPath, expected: nil, contents: request)
         } catch HostTextFileError.changedSinceRead {
             // An earlier try of this change left its request; its reply is polled.
+        } catch {
+            // The write may have landed with its answer lost.
+            try await removeRequest()
+            throw error
         }
         let editor = HarnessConfigEditor(files: files)
         do {
@@ -88,10 +103,10 @@ enum HerdrAppBridge {
                 return reply
             }
         } catch {
-            try? await files.replaceHostTextFile(path: requestPath, expected: request, contents: nil)
-            throw error
+            // A reply may be there unread; the next try reads it.
+            throw RequestMayRemain()
         }
-        try? await files.replaceHostTextFile(path: requestPath, expected: request, contents: nil)
+        try await removeRequest()
         throw TimedOut()
     }
 
