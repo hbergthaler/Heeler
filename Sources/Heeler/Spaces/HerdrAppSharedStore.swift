@@ -147,7 +147,7 @@ final class HerdrAppSharedStore {
     /// One per Host and user with changes pending or refused.
     private var queues: [HerdrAppBridge.Queue] = [] {
         didSet {
-            queueFile?.save(queues)
+            if queuesLoaded { queueFile?.save(queues) }
             updateOverlay()
         }
     }
@@ -159,6 +159,8 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let recordFile: RecordFile?
     @ObservationIgnored private let queueFile: HerdrAppBridge.QueueFile?
+    /// False while the queue file could not be read; nothing is saved over it until then.
+    @ObservationIgnored private var queuesLoaded = false
     /// The last submit, retry or replay, which the next one waits for.
     @ObservationIgnored private var lane: Task<Void, Never>?
     @ObservationIgnored private let desktopAppIsRunning: @MainActor (Host.ID) async -> Bool
@@ -206,7 +208,7 @@ final class HerdrAppSharedStore {
             defaults?.removeObject(forKey: Self.formerRecordKey)
         }
         result = file?.load().map(Loaded.init)
-        queues = queueFile?.load() ?? []
+        loadQueues()
         detectedHostID = defaults?.string(forKey: Self.detectedKey).flatMap(UUID.init(uuidString:))
         overrideHostID = defaults?.string(forKey: Self.overrideKey).flatMap(UUID.init(uuidString:))
         let savedOverrides = defaults?.dictionary(forKey: Self.machineOverridesKey) as? [String: String] ?? [:]
@@ -300,6 +302,7 @@ final class HerdrAppSharedStore {
     /// reads again in the replay's lane turn, as after a submit, so a change
     /// made meanwhile is sent on the revision it reads.
     func refresh() async {
+        loadQueues()
         await readShared()
         guard !pending.isEmpty else { return }
         await inLane {
@@ -327,7 +330,9 @@ final class HerdrAppSharedStore {
     func change(_ key: String, _ build: @escaping (JSONValue) -> HerdrAppBridge.Operation?) async -> SubmitOutcome {
         let taken = homeHost
         return await inLane {
-            guard let value = self.value(of: key), let operation = build(value) else { return .failed }
+            guard self.loadQueues(), let value = self.value(of: key), let operation = build(value) else {
+                return .failed
+            }
             return await self.submitTurn(operation, as: taken)
         }
     }
@@ -427,6 +432,7 @@ final class HerdrAppSharedStore {
     }
 
     private func submitTurn(_ operation: HerdrAppBridge.Operation, as taken: Host?) async -> SubmitOutcome {
+        guard loadQueues() else { return .failed }
         guard let taken, homeHost?.id == taken.id, homeHost?.username == taken.username,
             let base = homeResult?.shared.revisions[operation.key]
         else { return .failed }
@@ -484,6 +490,16 @@ final class HerdrAppSharedStore {
             }
         }
         return (replied, nil)
+    }
+
+    @discardableResult private func loadQueues() -> Bool {
+        if queuesLoaded { return true }
+        if let queueFile {
+            guard let loaded = queueFile.load() else { return false }
+            queues = loaded
+        }
+        queuesLoaded = true
+        return true
     }
 
     private func queue(hostID: Host.ID, username: String) -> HerdrAppBridge.Queue? {

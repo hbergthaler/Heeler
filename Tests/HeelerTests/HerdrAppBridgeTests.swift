@@ -363,6 +363,31 @@ import Testing
         #expect(relaunched.shared?.launcherPins == ["a", "b"])
     }
 
+    @Test func anUnreadableQueueFileIsNotWrittenOverAndLoadsOnceReadable() async throws {
+        let box = Box(hosts: [Self.mac])
+        let store = await store(box)
+        #expect(await store.submit(Self.pinB) == .queued)
+        let kept = try Data(contentsOf: queueFile)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: queueFile.path)
+        #expect(HerdrAppBridge.QueueFile(url: queueFile).load() == nil)
+
+        let relaunched = await self.store(box)
+        #expect(relaunched.pending.isEmpty)
+        #expect(await relaunched.submit(Self.color) == .failed)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: queueFile.path)
+        #expect(try Data(contentsOf: queueFile) == kept)
+
+        await relaunched.refresh()
+        #expect(relaunched.pending.map(\.operation) == [Self.pinB])
+        #expect(relaunched.shared?.launcherPins == ["a", "b"])
+
+        #expect(await relaunched.submit(Self.color) == .queued)
+        #expect(
+            HerdrAppBridge.QueueFile(url: queueFile).load()?.first?.pending.map(\.operation) == [Self.pinB, Self.color])
+    }
+
     @Test func aChangeIsQueuedWhileTheHomeIsOutOfReach() async {
         let box = Box(hosts: [Self.mac])
         box.running = true
@@ -551,7 +576,7 @@ import Testing
         #expect(box.sent.map(\.base) == [revision("launcher.pins"), afterB])
     }
 
-    @Test func aQueueOfAnotherHomeOrUserIsNeitherShownNorReplayed() async {
+    @Test func aQueueOfAnotherHomeOrUserIsNeitherShownNorReplayed() async throws {
         let foreign = [
             HerdrAppBridge.Queue(
                 hostID: Self.spark.id, username: "dev",
@@ -572,7 +597,7 @@ import Testing
 
         box.running = false
         #expect(await store.submit(Self.pinC) == .queued)
-        let saved = HerdrAppBridge.QueueFile(url: queueFile).load()
+        let saved = try #require(HerdrAppBridge.QueueFile(url: queueFile).load())
         #expect(saved.count == 3)
         #expect(foreign.allSatisfy { saved.contains($0) })
     }

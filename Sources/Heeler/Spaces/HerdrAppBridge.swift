@@ -117,11 +117,20 @@ enum HerdrAppBridge {
 
         let url: URL
 
-        func load() -> [Queue] {
-            guard let data = try? Data(contentsOf: url),
-                let queues = try? JSONDecoder().decode([Queue].self, from: data)
-            else { return [] }
-            return queues
+        /// Nil while the file is there but cannot be read, as before the first unlock.
+        func load() -> [Queue]? {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                return []
+            } catch {
+                let error = error as NSError
+                Self.log.error(
+                    "Herdr App queue read failed: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
+                return nil
+            }
+            return (try? JSONDecoder().decode([Queue].self, from: data)) ?? []
         }
 
         func save(_ queues: [Queue]) {
