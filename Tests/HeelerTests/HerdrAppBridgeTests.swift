@@ -620,6 +620,40 @@ import Testing
         #expect(store.shared?.launcherPins == ["x"])
     }
 
+    @Test(arguments: [false, true])
+    func anUnlinkMadeWhileTheUnlinkBeforeItFailsOrIsRefusedIsNotSent(refused: Bool) async throws {
+        let box = Box(hosts: [Self.mac])
+        box.running = true
+        box.answers = [refused ? .conflict : .fail, .apply]
+        let spaces = ["w1", "w2", "w3"].map {
+            HerdrAppTaskEdit.Space(id: $0, machine: nil, folder: "/src/\($0)", name: $0, named: true)
+        }
+        var tasks = try #require(
+            HerdrAppTaskEdit.upsert(
+                [], markdown: "# Task\n", space: spaces[0], section: .sidebar, newID: { "t1" }, in: .null)
+        ).value
+        tasks = try #require(HerdrAppTaskEdit.link("t1", to: spaces[1], in: tasks)).value
+        tasks = try #require(HerdrAppTaskEdit.link("t1", to: spaces[2], in: tasks)).value
+        box.values[HerdrAppTaskEdit.key] = tasks
+        let store = await store(box)
+        box.holdsSend = true
+
+        let first = Task { await store.change(HerdrAppTaskEdit.key) { HerdrAppTaskEdit.unlink("t1", link: 0, in: $0) } }
+        while box.heldSend == nil { await Task.yield() }
+        // The list the second Remove Link is tapped on, where `w3` has index 1.
+        #expect(store.shared?.tasks.first?.links.map(\.space) == ["w2", "w3"])
+        let second = Task { await store.change(HerdrAppTaskEdit.key) { HerdrAppTaskEdit.unlink("t1", link: 1, in: $0) } }
+        for _ in 0..<10 { await Task.yield() }
+        box.heldSend?.resume()
+
+        #expect(await first.value == (refused ? .conflict : .failed))
+        #expect(await second.value == .conflict)
+        #expect(box.sent.count == 1)
+        #expect(store.pending.isEmpty)
+        #expect(store.conflicts.count == (refused ? 2 : 1))
+        #expect(store.shared?.tasks.first?.links.map(\.space) == ["w1", "w2", "w3"])
+    }
+
     @Test func aQueueOfAnotherHomeOrUserIsNeitherShownNorReplayed() async throws {
         let foreign = [
             HerdrAppBridge.Queue(

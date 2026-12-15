@@ -163,8 +163,8 @@ final class HerdrAppSharedStore {
     @ObservationIgnored private var queuesLoaded = false
     /// The last submit, retry or replay, which the next one waits for.
     @ObservationIgnored private var lane: Task<Void, Never>?
-    /// The desktop's refusals per key, counted once the home was read back: a change that waited for its lane
-    /// turn meanwhile was made on what the refused one showed.
+    /// Per key, the changes the desktop refused, counted once the home was read back, and those whose send failed:
+    /// a change that waited for its lane turn meanwhile was made on what the dropped one showed.
     @ObservationIgnored private var refusals: [String: Int] = [:]
     @ObservationIgnored private let desktopAppIsRunning: @MainActor (Host.ID) async -> Bool
     @ObservationIgnored private let send: @MainActor (Host.ID, HerdrAppBridge.Change) async throws -> HerdrAppBridge.Reply
@@ -317,7 +317,7 @@ final class HerdrAppSharedStore {
 
     /// Sends the change after whatever is pending, or keeps it pending on the
     /// device while the home is out of reach or its desktop app does not answer. A change made while the desktop
-    /// refuses an earlier change to its key is listed as refused with it.
+    /// refuses an earlier change to its key, or it fails to send, is listed as refused with it.
     func submit(_ operation: HerdrAppBridge.Operation) async -> SubmitOutcome {
         let taken = homeHost
         let seen = refusals[operation.key, default: 0]
@@ -465,6 +465,7 @@ final class HerdrAppSharedStore {
         guard queue?.pending.contains(where: { $0.id == change.id }) == true else { return .applied }
         guard replay.failed == change.id else { return .queued }
         updateQueue(hostID: taken.id, username: taken.username) { $0.pending.removeAll { $0.id == change.id } }
+        refusals[operation.key, default: 0] += 1
         return .failed
     }
 
