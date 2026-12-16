@@ -31,7 +31,7 @@ place. Heeler removes the request first, then the reply.
 
 | op | key | args |
 | --- | --- | --- |
-| `task.upsert` | `tasks.v1` | `{ ids, markdown, space, section }` |
+| `task.upsert` | `tasks.v1` | `{ ids, newIds, markdown, space, section }` |
 | `task.tick` | `tasks.v1` | `{ id, index, done }` |
 | `task.done` | `tasks.v1` | `{ id, done }` |
 | `task.move` | `tasks.v1` | `{ id, section }` |
@@ -55,6 +55,16 @@ place. Heeler removes the request first, then the reply.
 `task.upsert`'s markdown is the desktop's nvim task file: a `# Title` block per
 task in `ids`, then any new tasks. It holds only open subtasks; the done ones
 keep their places, as on the desktop.
+`newIds` holds Heeler's ids for the new tasks, in order. The mod keeps each one
+that is a string and that no task has yet, and gives the task an id of its own
+otherwise, so the changes Heeler queued after this one find the new tasks under
+those ids. The mod refuses an id in `ids` that the task list does not have
+(error `No such task`), and a task in `ids` that is open in nvim on the desktop,
+or saved there and not imported yet, so listed in the shared `tasks.drafts.v1`
+(error `The task is open in nvim on the desktop`): the desktop's import of that
+draft would write the old text back over the edit. Both refusals reply with
+`ok: false` and `conflict: false`, so they are errors of the request, not a
+stale `base`.
 
 `launcher.icon` sets a project folder's icon (key `f/…`); a layout's icon is
 written into its layout file.
