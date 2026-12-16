@@ -134,7 +134,8 @@ extension AgentDetailHeaderAction {
         var actions = [
             AgentDetailHeaderAction(id: "tick-next", title: "Tick Next Subtask", systemImage: "checkmark.square") {
                 Task {
-                    // The desktop may have linked a task or added subtasks since the last read.
+                    // The desktop may have linked a task or added subtasks since the last read, which a pending change
+                    // it refuses would hide: the refresh replays that first, though a silent bridge mod doubles the wait.
                     await store.refresh()
                     // The core may have gone while the menu was open or the read ran.
                     guard !console.hasLeftCore(corePin, on: agent.hostID) else { return }
