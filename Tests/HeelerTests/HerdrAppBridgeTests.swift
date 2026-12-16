@@ -128,6 +128,18 @@ import Testing
         #expect(await files.files[Self.requestPath] != nil)
     }
 
+    /// As before the mod makes its inbox folder: the write and its removal both
+    /// meet SFTP's "no such file", so the request never landed.
+    @Test func aRequestWithoutItsInboxFolderFailsWithTheWritesError() async throws {
+        let files = InMemoryHostFiles(home: Self.home)
+        let sleeps = Sleeps(files: files)
+        await files.setReplaceFailure(TransportError.hostFileUnreadable(status: 2))
+
+        await #expect(throws: TransportError.hostFileUnreadable(status: 2)) { try await send(files, sleeps) }
+
+        #expect(await sleeps.durations.isEmpty)
+    }
+
     @Test func aTimeoutWhoseRemovalFailsMayRemain() async throws {
         let files = InMemoryHostFiles(home: Self.home)
 

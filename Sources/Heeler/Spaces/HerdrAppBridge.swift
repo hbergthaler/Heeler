@@ -77,6 +77,9 @@ enum HerdrAppBridge {
             do {
                 try await files.replaceHostTextFile(path: requestPath, expected: request, contents: nil)
             } catch HostTextFileError.changedSinceRead {
+            } catch TransportError.hostFileUnreadable(status: 2) {
+                // SFTP's "no such file": the request is not there, as before the
+                // mod makes its inbox folder.
             } catch {
                 throw RequestMayRemain()
             }
